@@ -5,7 +5,8 @@ Version 1.5.0 · by [Hillside Studios](https://hillsidestudio.io) · free to use
 
 **[Download NovaInsert 1.5.0](https://github.com/aftec1570/novainsert/releases/latest)**: macOS (signed and notarized DMG) ·
 Windows x64 (zip) · Linux x86_64 (tar.gz, beta) ·
-[User manual](docs/manual/NovaInsert-User-Manual.md) ([PDF](docs/manual/NovaInsert-User-Manual.pdf))
+[User manual](docs/manual/NovaInsert-User-Manual.md) ([PDF](docs/manual/NovaInsert-User-Manual.pdf)) ·
+[Support on Ko-fi](https://ko-fi.com/hillsidestudio)
 
 ![NovaInsert in REAPER](docs/manual/img/reaper_window.png)
 
@@ -367,6 +368,11 @@ docs/manual/NovaInsert-User-Manual.html docs/manual/NovaInsert-User-Manual.pdf` 
 
 NovaInsert is made by Hillside Studios. If you are interested in the studio and its work, visit
 [hillsidestudio.io](https://hillsidestudio.io).
+
+## Support
+
+NovaInsert is free. If it saves you time at the patchbay, you can buy me a coffee on
+**[Ko-fi](https://ko-fi.com/hillsidestudio)**. It keeps the free plugins coming.
 
 ## License
 
