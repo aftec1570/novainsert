@@ -1,12 +1,12 @@
 # NovaInsert User Manual
 
-Version 1.5.0 · November 2026 · REAPER-only VST3 hardware insert for macOS (Apple silicon) · by Hillside Studios, [hillsidestudio.io](https://hillsidestudio.io)
+Version 1.5.1 · December 2026 · REAPER-only VST3 hardware insert for macOS (Apple silicon) · by Hillside Studios, [hillsidestudio.io](https://hillsidestudio.io)
 
 ![NovaInsert in REAPER](img/reaper_window.png)
 
 NovaInsert puts a piece of outboard gear into a REAPER track like any other plug-in. It sends the track to a physical output of your audio interface, takes the return from a physical input, measures the exact round-trip delay through the converters, cables and the device itself, and tells REAPER that delay so the return lines up to the sample. It also keeps the analog levels where the outboard expects them, with VU meters, trims and a one-press level calibration.
 
-This manual covers version 1.5.0. The plug-in is free to use and comes as is, without any warranty. Read the safety notice in chapter 2 before you connect anything.
+This manual covers version 1.5.1. The plug-in is free to use and comes as is, without any warranty. Read the safety notice in chapter 2 before you connect anything.
 
 ## 1. What NovaInsert does
 
@@ -43,7 +43,7 @@ You are responsible for the routing, the monitoring level and the hardware. See 
 
 **Install from the DMG**
 
-1. Open the DMG and double-click "Install NovaInsert 1.5.0.pkg".
+1. Open the DMG and double-click "Install NovaInsert 1.5.1.pkg".
 2. Read and accept the license agreement, then let the installer copy the plug-in to `/Library/Audio/Plug-Ins/VST3`.
 3. The package is signed with an Apple Developer ID and notarized by Apple, so macOS opens it directly without a security prompt.
 4. In REAPER open Options, Preferences, Plug-ins, VST and press "Re-scan". Add "VST3: NovaInsert" to a track.
@@ -109,7 +109,7 @@ Two REAPER details worth knowing. Typing a space into the name field needs "Send
 | 10 | MODE | INSERT (measured loop) or EFFECT (driver latency, tails preserved) |
 | 11 | SEND and RETURN | shown for a stereo send / return only: STEREO uses both channels, L or R uses that one side of the unit |
 | 12 | PRESET SETUP | the preset editor: create, edit, duplicate and delete devices (chapter 4) |
-| 13 | SETUP | (row below, left) converter alignment, 0 VU reference, channel offsets, editor size |
+| 13 | SETUP | (row below, left) converter alignment, 0 VU reference, channel offsets, skin, editor size, update check |
 | 14 | Status lines | calibration messages, the failure reason, warnings and tips |
 | 15 | Footer | time of the last measurement, the algorithm version and the plug-in version |
 | 16 | VU / TUBE / LED / TWIN | switches the meter area between the two VU faces and the three level-bar looks (chapter 8) |
@@ -117,6 +117,8 @@ Two REAPER details worth knowing. Typing a space into the name field needs "Send
 | 18 | RE-CALIBRATION | (under SETUP) measures the loop again; available only after a failed calibration (chapter 7) |
 
 Each meter has a peak lamp in its upper right corner. The SEND strip has a PEAK lamp (the send reached −0.1 dBFS or more), the RETURN strip a CLIP lamp (a returned sample exceeded 0 dBFS). The readouts under the CAL buttons show the current level per channel in the selected unit.
+
+**The top band.** At the top right sits the Hillside Studios logo with "hillsidestudio.io"; a click on either opens the website. At the top left a notice appears when a newer NovaInsert release exists (chapter 10, Updates); without one that space stays empty.
 
 **Hover tips.** Rest the mouse pointer on any control for a moment and a short tip says what it does. This works on the main page, in SETUP and in PRESET SETUP.
 
@@ -275,9 +277,18 @@ CAL is refused, with a message, while recording, without an owned device, and wh
 | Editor size | 75, 100, 125 or 150 % |
 | Mouse wheel: Reverse | turns the trim knobs the other way on the mouse wheel. By default wheel up raises a trim, following the macOS scroll setting; tick this if your mouse's direction is set by a utility (Logi Options+, Mos, Scroll Reverser, LinearMouse…) and the knobs turn backwards. One setting for all instances, stored in `settings.json` |
 | On project open | ticked (default): every instance measures its loop when a project opens and falls back to the latency saved with the project if that fails; unticked: a project reopens on its saved latency without measuring (chapter 7). One setting for all instances, stored in `settings.json` |
+| Updates: Check for updates | ticked (default): once a day NovaInsert asks GitHub whether a newer release exists and shows a notice when it does (below). Unticked: nothing is ever sent. One setting for all instances, stored in `update-prefs.txt` |
 | APPLY DEVICE DEFAULTS | takes the library record's trims, LINK and offsets into this instance; shown when they differ |
 
-Changes are applied immediately and stored in the device record (On project open, Skin, Mouse wheel and Editor size are global, not per device). DONE closes the page.
+Changes are applied immediately and stored in the device record (On project open, Skin, Mouse wheel, Updates and Editor size are global, not per device). DONE closes the page.
+
+### Updates
+
+![The update notice in the top band](img/update_notice.png)
+
+When a release newer than the one you run exists on GitHub, the top left of the editor says "NovaInsert 1.5.2 is available", with a DOWNLOAD link and a small x. The text and DOWNLOAD open that release's page on GitHub in your browser (only links to this project's GitHub page are ever opened); the x hides the notice until a still newer release comes out. The notice is not shown when you run the newest version or have dismissed that one.
+
+What is sent: once a day, the first time an editor opens, NovaInsert makes one request to GitHub's public API (`api.github.com`, the latest release of the NovaInsert repository). The only data in it is the plug-in version as the User-Agent, for example `NovaInsert/1.5.1`; GitHub sees your IP address, as for any web request. There are no cookies, no account and no other data. The answer is kept in `update-cache.txt`, so any number of instances share one request a day, and a failed request is retried in an hour. The request runs in the background, never on the audio thread, and a failure (no network, a rate limit) shows nothing. Untick "Check for updates" and nothing is sent at all. On Linux the check needs libcurl (`libcurl.so.4`) installed; without it the check stays off and says nothing.
 
 ### Skins
 
@@ -373,10 +384,11 @@ These appear in REAPER's parameter list, for automation, modulation and paramete
 |---|---|
 | `…/REAPER/NovaInsert/devices.json` | the device presets, chapter 4 |
 | `…/REAPER/NovaInsert/calibrations.json` | measured loops, one per interface, channels, buffer size, routing and mode; written after every lock |
+| `…/REAPER/NovaInsert/update-cache.txt`, `update-prefs.txt` | the update check (chapter 10): the last answer from GitHub with the time it was asked; the "Check for updates" switch and the version whose notice you dismissed |
 | `…/REAPER/NovaInsert/settings.json` | global settings; SETUP writes "measureOnOpen", "skin" (0 Dark, 1 Ivory, 2 Silver) and "reverseWheel" here, the meter rockers "meterView" (0 VU, 1 TUBE, 2 LED, 3 TWIN) and "meterUnit" (0 dBu, 1 dBFS) |
 | the REAPER project | the instance's full configuration plus a snapshot of its device record and calibration |
 
-The snapshot means a later edit of the library cannot change how an old project sounds. When a project's snapshot differs from the library, the editor says so ("The library record differs from this project's snapshot (kept)") and keeps the project's values. Back up the two JSON files with your templates; nothing else is written anywhere.
+The snapshot means a later edit of the library cannot change how an old project sounds. When a project's snapshot differs from the library, the editor says so ("The library record differs from this project's snapshot (kept)") and keeps the project's values. Back up the two JSON files with your templates; nothing else is written anywhere, apart from the two small update-check files above.
 
 ## 18. Messages and what to do
 
@@ -407,7 +419,7 @@ The snapshot means a later edit of the library cannot change how an old project 
 | Loop gain outside the trim range | the return differs from the send by more than the trims can correct | check the unit's gain structure |
 | CAL needs Insert mode / is not available while recording / Select a free device first / Wait for the latency measurement | CAL preconditions | see chapter 9 |
 
-## 19. Limitations of version 1.5.0
+## 19. Limitations of version 1.5.1
 
 - 44.1, 48, 88.2, 96 or 192 kHz (hardware-validated on the Apollo at all five; change the rate only with the transport stopped, every loop then re-measures on its own), REAPER 7.6 or newer (tested on 7.83, 7.84, 7.85 and 7.86), macOS Apple silicon, VST3 only.
 - Presets are stored by position: deleting one shifts the later ones in projects that have not been reopened since (chapter 4).

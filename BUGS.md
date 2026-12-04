@@ -20,6 +20,7 @@ Latest version: [download](https://github.com/aftec1570/novainsert/releases/late
 | 11 | 2026-11-18 | macOS: the panel of 1.4.1 and 1.4.2 says 1.3.0 | Fixed | 1.4.3 |
 | 12 | 2026-11-18 | With the unit on dBu the RETURN meter follows the return trim, so it is not the hardware level | Changed | 1.4.3 |
 | 13 | 2026-11-20 | "No device" keeps the channel offsets of the previous preset | Fixed | 1.4.4 |
+| 14 | 2026-12-04 | Hardware insert goes silent after undo/redo during playback until play is pressed again or the loop wraps (Windows 11, RME) | Fixed | next release |
 
 ## #1 – Mouse wheel direction on trim knobs is reversed
 
@@ -178,3 +179,39 @@ Latest version: [download](https://github.com/aftec1570/novainsert/releases/late
   project saved. Selecting a preset again applies that preset's defaults as before. Manual chapters 6 and 10 say so.
 - **Verified:** a new unit test (preset offsets, then "No device" gives 0.0 dB, then the preset again gives them back); full
   unit suite, see the commit message.
+
+## #14 – Hardware insert goes silent after undo/redo during playback
+
+- **Reported:** 2026-12-04 in the REAPER forum thread (Windows 11, RME interface, REAPER). After undo or redo while the
+  transport plays, the audio through the hardware insert cuts out and stays silent until play is pressed again or the
+  loop wraps. ReaInsert shows the same behaviour.
+- **Symptom:** permanent silence on the insert's return after a short interruption of REAPER's audio processing.
+- **Root cause:** the engine fixes the mapping from project position to hardware slot once per segment (play start, seek,
+  loop wrap, latency change). During an undo REAPER's UI thread holds the project lock: the track's processBlock is
+  skipped for several device cycles while the audio hook keeps running, and the play position does not advance.
+  Afterwards processing resumes at a contiguous position, so no new segment starts, but the host's position is shifted
+  against the hardware by an amount that need not be whole buffers (measured live: 568 samples at B 256). Beyond the
+  two-block margin, the frames of a cycle reach the hook after their slot has passed: either all of them (total silence)
+  or a part of each cycle, while the rest still hits (a hole of a few dozen samples per cycle, heard as crackle; measured
+  56 of 256 frames late per cycle, forever). A one-cycle stall is absorbed by the margin. If the host catches up by
+  processing the missed blocks, nothing is lost.
+- **Fix (next release):** the hook counts consecutive cycles in which any frame arrived after its slot. After two such
+  cycles in a row it asks the processing thread for a new segment, which re-anchors through the existing path like a loop wrap (one
+  block of burst). The diagnostics LOOP line gets a `resync=` counter. Result in the simulation: the output is exact again
+  right after the resync, with R samples of silence (the return latency, the same limitation as at a loop wrap) around the
+  point where the stall ended.
+- **Verified:** new unit tests with a simulated host stall (block sizes 64, 256, 1024; stalls of 3 and 10 cycles: exactly one
+  resync and bit-exact output after it; a one-cycle stall and a stall with host catch-up: no resync, no change; a chain of
+  two instances; a stall plus a short block leaving a partial lag of a fraction of a block; no allocation on the real-time path);
+  unit 450 on macOS (debug, release, ASan, TSan) and Windows. Live, new scenario `f4_transport_undo_playing` (four
+  undo/redo pairs while playing, signal checked after each): Windows, RME Babyface Pro, REAPER 7.85, B 256 – 1.5.0 FAIL
+  (silent from the first redo to the stop, late drops climbing), fix PASS (10/10 signal checks, one resync per action);
+  regression on the same bench PASS (transport 4/4, PDC 9/9, render 26/26, faults 8/8). macOS, Apollo, REAPER 7.84, B 128 –
+  undo and transport 4/4 PASS, measure 13/13 PASS on direct loops (SSL EQ L/R as the two mono devices: the ADAT loops
+  measured 599–601 between runs that day, a bench fault, also seen on 1.3.0). Apollo PDC, render and faults not run on the
+  rearranged layout (the analysers assume the standard device table).
+- **Reporter's log (2026-12-04, 1.5.0):** Windows, REAPER 7.86, RME MADIface USB, 44.1 kHz, B 256, NovaInsert on the MASTER
+  track, loop locked (`seg=1 lag=1024 late=0`) for 23 s; then every frame late (`late` rising exactly as fast as `send`), no
+  new segment, silent for 16.4 s until the stop. The fully-late case above; covered by the fix (re-anchor after two cycles).
+  No PDC, device or rate change in the window. An earlier session in the same log on a Fireface (output 29 not on that
+  device) correctly stopped at CHANNEL_NOT_DELIVERED (state 7, reason 29): not part of this bug.

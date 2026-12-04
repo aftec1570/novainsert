@@ -125,6 +125,9 @@ struct ViewInputs
     bool measureOnOpen = true;                 // SETUP toggle (global settings.json)
     int skin = 0;                              // SETUP skin: 0 Dark / 1 Ivory / 2 Silver (global settings.json, user 2026-11-06)
     bool reverseWheel = false;                 // SETUP: trim knobs turn the other way on the mouse wheel (global, GitHub #1)
+    bool updateCheck = true;                   // SETUP: "Check for updates" (global, update-prefs.txt; on by default)
+    bool updateShow = false;                   // a newer release is known and not dismissed: the notice shows in the top band
+    std::string updateText;                    // "NovaInsert 1.5.2 is available"
     std::string libraryWarning;                // first library load warning (missing/corrupt/read-only); empty = none
     std::string hostVersion;                   // GetAppVersion(), e.g. "7.83/macOS-arm64"; empty = unknown
     std::string driverMode;                    // GetAudioDeviceInfo("MODE") (1.1.0 driver gate)

@@ -87,6 +87,14 @@ public:
 
     // options
     bool callWhenStopped = true;
+    // Host processing stall (REAPER undo: the UI thread holds the project lock, the track's processBlock is skipped while the
+    // hook keeps running): the next `stallCycles` playing cycles skip process() entirely, the label/position does not advance;
+    // PRE/POST still run. catchUp = the first playing cycle after the stall also pushes the skipped blocks (the host caught up).
+    // shortBy: one-shot; the first playing cycle that runs process() pushes B - shortBy samples instead of B (positions stay
+    // contiguous), so the host ends up behind the hardware by a non-multiple of B (measured live: 568 samples at B 256).
+    int shortBy = 0;
+    int stallCycles = 0;
+    bool catchUp = false;
     int64_t skipPreAtCycle = -1;                                   // device overload: that cycle's PRE never reaches the hook
     void (*inputOverride)(int64_t q, float& l, float& r) = nullptr; // fault injection on the chain input
     // results
@@ -115,10 +123,17 @@ private:
             if (cycle_ != skipPreAtCycle) in.eng->onPre(base, B_, hwIn);
         }
         float* io[2] { buf_[0].data(), buf_[1].data() };
-        if (playing_)
+        if (playing_ && stallCycles > 0)
+        {
+            --stallCycles;
+            if (catchUp) pendingCatch_ += B_;
+        }
+        else if (playing_)
         {
             const int32_t rt = rTotal();
-            int64_t total = segStart_ ? rt + B_ : B_;
+            int64_t total = (segStart_ ? rt + B_ : B_) + pendingCatch_;
+            pendingCatch_ = 0;
+            if (shortBy > 0) { total = std::max<int64_t>(0, total - shortBy); shortBy = 0; }
             int64_t untilSplit = splitS_ >= 0 ? splitS_ : -1;   // pending split wrap: the host jumps after these samples
             while (total > 0)
             {
@@ -169,6 +184,7 @@ private:
     bool playing_ = false, segStart_ = false;
     int64_t P_ = 0, nextLabel_ = 0, cycle_ = 0, playCycle_ = 0, wrapTailFrom_ = -1, splitP_ = 0;
     int splitS_ = -1;
+    int64_t pendingCatch_ = 0;
     int32_t segGen_ = 0;
     std::vector<float> buf_[2];
 };

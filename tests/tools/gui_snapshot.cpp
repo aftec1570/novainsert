@@ -213,6 +213,26 @@ int main (int argc, char** argv)
     p.showSetup (true);
     save (body (p, err, sine (-30.0f, -28.0f), sine (-40.0f, -40.0f), 1.0f), "body_setup.png");
     p.showSetup (false);
+    {   // update notice (top band left) and the brand badge (right) in every skin; the SETUP page with its "Updates" row
+        auto upd = base (true);
+        upd.updateShow = true; upd.updateText = "NovaInsert 1.5.2 is available";
+        const char* names[3] = { "dark", "ivory", "silver" };
+        for (int i = 0; i < 3; ++i)
+        {
+            p.applySkin (skinFromStored (i));
+            const std::string n = names[i];
+            const auto s = sine (-20.0f, -20.0f), r = sine (-18.5f, -16.5f);
+            const auto full = body (p, upd, s, r, 1.0f);
+            save (full, ("body_update_" + n + ".png").c_str());
+            save (body (p, upd, s, r, 0.75f), ("body_update_" + n + "_75.png").c_str());
+            save (body (p, upd, s, r, 3.0f).getClippedImage ({ 0, 0, 780 * 3, 36 * 3 }), ("band_update_" + n + "_x3.png").c_str());   // top band close-up
+            p.showSetup (true);
+            save (body (p, upd, s, r, 1.0f), ("body_setup_update_" + n + ".png").c_str());
+            p.showSetup (false);
+        }
+        p.applySkin (Skin::Dark);
+        save (body (p, base (true), sine (-20.0f, -20.0f), sine (-18.5f, -16.5f), 1.0f), "body_no_update.png");   // no notice: the band holds only the badge
+    }
     auto fail = base (true);   // RE-CALIBRATION live: the open check failed, the saved latency runs (user 2026-11-06)
     fail.state = ni::engine::State::Locked;
     fail.openFallback = true; fail.openFallbackReason = ni::engine::Reason::NoReturn;

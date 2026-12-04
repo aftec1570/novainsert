@@ -255,6 +255,11 @@ int main (int argc, char** argv)
     save (body (p, setup, 2, sine (-21.0f, -19.5f), sine (-20.5f, -20.0f)), "setup.png");
     p.showSetup (false);
 
+    // 16b. update notice in the top band (chapter 10: Updates)
+    auto upd = base (true);
+    upd.updateShow = true; upd.updateText = "NovaInsert 1.5.2 is available";
+    save (body (p, upd, 2, sine (-21.0f, -19.5f), sine (-20.5f, -20.0f)), "update_notice.png");
+
     // 17. outboard max marker on the SEND scale (+22 dBu max → marker at +18 VU... shown relative)
     save (body (p, setup, 2, sine (-21.0f, -19.5f), sine (-20.5f, -20.0f)), "setup_applied.png");
 

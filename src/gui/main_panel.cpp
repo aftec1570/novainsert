@@ -122,6 +122,9 @@ MainPanel::MainPanel()
     addChildComponent (setup);
     devices.onClose = [this] { showDevices (false); };
     addChildComponent (devices);
+    addAndMakeVisible (brand);
+    addChildComponent (updateNotice);   // the top band: above the housing's brushed face, below the SETUP overlay
+    setup.toFront (false); devices.toFront (false);
 }
 
 MainPanel::~MainPanel() { setLookAndFeel (nullptr); }
@@ -199,6 +202,12 @@ void MainPanel::resized()
     polarity.setBounds (kStripR.getX() + 6, y0 + 88, 52, 26);   // left of the CLIP caption, under the RETURN CAL button
     layoutStatusButtons();
 
+    // top band (housing y 4..28, the LCD row starts at 28): the notice from x 34 (right of the corner screw at 18,18), the brand
+    // badge ending at x 740 (left of the screw at 762,18); both centred on y 16
+    constexpr int kBandY = 6, kBandH = 20, kBadgeRight = 740, kNoticeX = 34;
+    brand.setBounds (kBadgeRight - brand.idealWidth(), kBandY, brand.idealWidth(), kBandH);
+    updateNotice.setBounds (kNoticeX, kBandY, updateNotice.idealWidth(), kBandH);
+
     setup.setBounds (kX0 - 6, kMeterY - 6, kInnerW + 12, kStripY + kStripH - kMeterY + 12);
     devices.setBounds (setup.getBounds());
 }
@@ -275,6 +284,8 @@ void MainPanel::update (const ViewInputs& source, int selectedDevice, const std:
     polarity.setEnabled (! in.deviceName.empty());
     recalibrate.setEnabled (vm_.recalibrateEnabled);
     sendTrim.reverseWheel = returnTrim.reverseWheel = in.reverseWheel;
+    updateNotice.setNotice (in.updateShow, juce::String (in.updateText));
+    updateNotice.setSize (updateNotice.idealWidth(), updateNotice.getHeight());
     setup.setValues (in, sizePercent_);
     devices.setInputs (in, selectedDevice);
 

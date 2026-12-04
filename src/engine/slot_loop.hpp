@@ -3,7 +3,8 @@
 // slot-locked branch of processBlock + hook PRE/POST).
 //
 // Model: every input sample at project position p owns the hardware output slot p + S0. S0 is fixed once per segment (a play
-// start, a position discontinuity, a new caller segment generation or a latency change) at the hook's first POST after the
+// start, a position discontinuity, a new caller segment generation, a latency change, or a host stall the hook detected: sends
+// arriving after their slot in kResyncCycles cycles in a row, e.g. REAPER undo holding processBlock) at the hook's first POST after the
 // segment start:  S0 = firstSlot − p0 − physLoop + R + len − burst  (burst = samples the host pushed before that POST,
 // = R_total + len; for a chain the downstream latencies are absorbed by the burst). POST sends input slot − S0 (older frames
 // dropped, missing → silence); PRE tags returns pos = sendSlot − S0; process() outputs for want = p − R the return with exactly
@@ -26,6 +27,8 @@
 //   return ring Spsc<RFrame, 2·kLMax> producer onPre(), consumer process(); overflow while nobody consumes (transport
 //                                     stopped) is dropped silently – process() flushes the ring at every segment start.
 //   segment snapshot                  process() → onPost() through a sequence lock (writer: odd while writing).
+//   resyncGen_                        onPost() → process(): atomic generation id; process() starts a segment when it names the current
+//                                     generation (stale once that segment starts, so it fires once).
 // The engine never gates the return on input level: Effect mode passes tails unchanged (F1 §20); Insert mode likewise.
 #pragma once
 #include <algorithm>
@@ -97,7 +100,11 @@ public:
         int32_t stableCycles;         // consecutive cycles in which every returned tag == p − R (F1 §9 Q9)
         uint64_t sendOverflows;       // cumulative: send frames rejected by a full ring
         uint64_t segments;            // cumulative: segments started (play start, seek, loop wrap, latency change)
+        uint64_t resyncs;             // cumulative: segments started because the host fell behind the hardware, e.g. a processing stall during undo
     };
+
+    // Hook cycles in a row in which any frame arrived after its slot, after which the hook asks for a new segment.
+    static constexpr int kResyncCycles = 2;
 
     SlotLoopEngine() noexcept = default;
 
@@ -115,7 +122,7 @@ public:
         capR_ = std::make_unique<float[]>(kCaptureCap);
         snapGains();
         lastPlaying_ = false; expectPos_ = 0; curGen_ = 0; curP0_ = 0; curR_ = 0; fadeStage_ = Fade::Open; fadeIdx_ = 0;
-        hookGen_ = 0; hookS0_ = 0; hookFs_ = 0; hookPhys_ = 0; hookFirstWant_ = 0; lastPreEnd_ = -1;
+        hookGen_ = 0; lateRun_ = 0; resyncGen_.store(INT32_MIN, std::memory_order_relaxed); hookS0_ = 0; hookFs_ = 0; hookPhys_ = 0; hookFirstWant_ = 0; lastPreEnd_ = -1;
         hookProbeSeq_ = probeSeq_.load(std::memory_order_acquire); probe_ = nullptr; probeN_ = 0; probeIdx_ = 0; capActive_ = false;
     }
 
@@ -209,8 +216,14 @@ public:
         const float* i0 = in[0];
         const float* i1 = in[1] != nullptr ? in[1] : in[0];
         const uint32_t ls = latencySeq_.load(std::memory_order_acquire);
-        if (! lastPlaying_ || playPos != expectPos_ || segmentGen != lastSegArg_ || ls != lastLatSeq_)
+        // A host stall the hook detected (resyncGen_ names the current generation) re-anchors like any other segment start; the
+        // new generation makes the request stale, so it fires once.
+        const bool resync = resyncGen_.load(std::memory_order_acquire) == curGen_;
+        if (! lastPlaying_ || playPos != expectPos_ || segmentGen != lastSegArg_ || ls != lastLatSeq_ || resync)
+        {
+            if (resync && lastPlaying_) resyncs_.store(resyncs_.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
             startSegment(playPos, segmentGen, ls);
+        }
 
         const uint32_t rt = route_.load(std::memory_order_acquire);
         const bool sendStereo = (rt & 1u) != 0, retStereo = (rt & 2u) != 0;
@@ -345,7 +358,7 @@ public:
         const bool stereo = (route_.load(std::memory_order_acquire) & 1u) != 0;   // send width
         const float pgL = probeGain_ ? sendGain_[0].load(std::memory_order_relaxed) : 1.0f;
         const float pgR = probeGain_ ? sendGain_[1].load(std::memory_order_relaxed) : 1.0f;
-        uint64_t late = 0;
+        uint64_t late = 0, hits = 0;
         for (int k = 0; k < len; ++k)
         {
             const int64_t want = cyclePos + k - hookS0_;   // this slot carries input sample `want`
@@ -356,7 +369,7 @@ public:
                 if (q->gen == hookGen_ && q->pos >= hookFirstWant_) ++late;
                 send_->drop();
             }
-            if (q != nullptr && q->gen == hookGen_ && q->pos == want) { a = q->l; b = q->r; send_->drop(); }
+            if (q != nullptr && q->gen == hookGen_ && q->pos == want) { a = q->l; b = q->r; send_->drop(); ++hits; }
             if (probe_ != nullptr)
             {
                 const float p = probeIdx_ < probeN_ ? probe_[probeIdx_] : 0.0f;
@@ -367,6 +380,16 @@ public:
             if (stereo) hwOut[1][k] = b;
         }
         if (late != 0) lateDrops_.store(lateDrops_.load(std::memory_order_relaxed) + late, std::memory_order_relaxed);
+        // Host stall detection: a cycle in which any frame arrived after its slot counts (the host's shift against the hardware
+        // need not be whole buffers, so the rest of the cycle may still hit: a per-cycle hole); a cycle with hits and nothing
+        // late resets; an empty cycle (the host is still stalled) neither counts nor resets. kResyncCycles such cycles in a
+        // row ask process() for a new segment.
+        if (late == 0) { if (hits != 0) lateRun_ = 0; }
+        else if (++lateRun_ >= kResyncCycles)
+        {
+            resyncGen_.store(hookGen_, std::memory_order_release);
+            lateRun_ = 0;
+        }
         if (MeterEngine* m = sendMeter_.load(std::memory_order_acquire)) m->feed(hwOut[0], stereo ? hwOut[1] : nullptr, len);   // what leaves the converter
         return true;
     }
@@ -378,7 +401,8 @@ public:
                  nanIn_.load(std::memory_order_relaxed) + nanRet_.load(std::memory_order_relaxed),
                  discont_.load(std::memory_order_relaxed) == discontBase_.load(std::memory_order_relaxed),
                  lag_.load(std::memory_order_relaxed), stable_.load(std::memory_order_relaxed),
-                 sendOverflow_.load(std::memory_order_relaxed), segments_.load(std::memory_order_relaxed) };
+                 sendOverflow_.load(std::memory_order_relaxed), segments_.load(std::memory_order_relaxed),
+                 resyncs_.load(std::memory_order_relaxed) };
     }
 
     // Samples of the current probe's return captured so far (index 0 = the probe's first slot); 0 when no probe is armed or
@@ -449,7 +473,7 @@ private:
         const int64_t burst = segPushed_.load(std::memory_order_acquire);
         std::atomic_thread_fence(std::memory_order_acquire);
         if (segSeq_.load(std::memory_order_relaxed) != s1) return;     // torn: anchor at the next POST
-        hookGen_ = g; hookFs_ = fs; hookPhys_ = physLoop_.load(std::memory_order_relaxed);
+        hookGen_ = g; lateRun_ = 0; hookFs_ = fs; hookPhys_ = physLoop_.load(std::memory_order_relaxed);
         hookS0_ = fs - p0 - hookPhys_ + R + len - burst;
         hookFirstWant_ = cyclePos - hookS0_;
         // Outputs for want < p0 (the first R of the segment) never have a return. A primed host (burst = R + len, play/seek)
@@ -569,11 +593,12 @@ private:
     // segment snapshot process() → onPost()
     std::atomic<uint32_t> segSeq_ { 0 };
     std::atomic<int32_t> segGen_ { 0 }, segR_ { 0 };
+    std::atomic<int32_t> resyncGen_ { INT32_MIN };   // onPost -> process: the generation whose hook saw the host fall behind
     std::atomic<int64_t> segP0_ { 0 }, segFs_ { 0 }, segPushed_ { 0 };
     std::atomic<int64_t> preBase_ { 0 };
 
     // hook thread
-    int32_t hookGen_ = 0, hookPhys_ = 0;
+    int32_t hookGen_ = 0, hookPhys_ = 0, lateRun_ = 0;   // lateRun_: consecutive cycles with late frames of the current generation
     int64_t hookS0_ = 0, hookFs_ = 0, hookFirstWant_ = 0, lastPreEnd_ = -1;
     uint32_t hookProbeSeq_ = 0;
     const float* probe_ = nullptr;
@@ -588,7 +613,7 @@ private:
 
     // status
     std::atomic<int64_t> gapOut_ { 0 }, heardPre_ { 0 };
-    std::atomic<uint64_t> underrunsOut_ { 0 }, lateDrops_ { 0 }, nanIn_ { 0 }, nanRet_ { 0 }, sendOverflow_ { 0 }, segments_ { 0 };
+    std::atomic<uint64_t> underrunsOut_ { 0 }, lateDrops_ { 0 }, nanIn_ { 0 }, nanRet_ { 0 }, sendOverflow_ { 0 }, segments_ { 0 }, resyncs_ { 0 };
     std::atomic<uint32_t> discont_ { 0 }, discontBase_ { 0 };
     std::atomic<int32_t> lag_ { -1 }, stable_ { 0 };
     std::atomic<bool> cycleSeen_ { false }, cycleBad_ { false };

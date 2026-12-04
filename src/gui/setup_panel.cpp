@@ -49,6 +49,8 @@ SetupPanel::SetupPanel()
     addAndMakeVisible (measureOnOpen_);
     reverseWheel_.onClick = [this] { if (! updating_ && onReverseWheel) onReverseWheel (reverseWheel_.getToggleState()); };
     addAndMakeVisible (reverseWheel_);
+    updateCheck_.onClick = [this] { if (! updating_ && onUpdateCheck) onUpdateCheck (updateCheck_.getToggleState()); };
+    addAndMakeVisible (updateCheck_);
     skin_.onChange = [this] (int i) { if (! updating_ && onSkin) onSkin (i); };
     addAndMakeVisible (skin_);
 
@@ -76,6 +78,7 @@ SetupPanel::SetupPanel()
     outMaxOn_.setTooltip ("Show a marker on the SEND scale at the outboard's maximum input level");
     outMax_.setTooltip ("Outboard max input in dBu: where the SEND scale marker sits");
     reverseWheel_.setTooltip ("For a mouse whose scroll direction is set by a utility (Logi Options+, Mos, Scroll Reverser...): the trim knobs turn the other way on the wheel. For all instances");
+    updateCheck_.setTooltip ("Ticked (the default): once a day NovaInsert asks GitHub's public API for the latest release and shows a notice when a newer one exists. Only the plug-in version is sent (as the User-Agent), nothing else. Unticked: no request is ever made. Linux needs libcurl installed. For all instances");
     measureOnOpen_.setTooltip ("Ticked: every instance measures its loop when a project opens (and falls back to the saved latency if that fails). For all instances");
     off_[0].setTooltip ("Send L offset: fine trim in 0.1 dB steps on top of the send trim");
     off_[1].setTooltip ("Send R offset: fine trim in 0.1 dB steps on top of the send trim (stereo send)");
@@ -103,6 +106,7 @@ void SetupPanel::setValues (const ViewInputs& in, int sizePercent)
     outMax_.setEnabled (in.outboardMaxInDbu.has_value());
     measureOnOpen_.setToggleState (in.measureOnOpen, juce::dontSendNotification);
     reverseWheel_.setToggleState (in.reverseWheel, juce::dontSendNotification);
+    updateCheck_.setToggleState (in.updateCheck, juce::dontSendNotification);
     skin_.setSelected (static_cast<int> (skinFromStored (in.skin)));
     const float v[4] = { in.sendOffsetDb[0], in.sendOffsetDb[1], in.returnOffsetDb[0], in.returnOffsetDb[1] };
     for (int i = 0; i < 4; ++i) setIfIdle (off_[i], v[i]);
@@ -134,7 +138,7 @@ void SetupPanel::emitOffsets()
 namespace
 {
 // two fixed columns: labels at kPad / kRightX, controls at kLeftCtl / kRightCtl
-constexpr int kPad = 22, kRow = 32, kTop = 56, kLabelW = 150, kLeftCtl = kPad + kLabelW, kColW = 204, kRightX = 404, kRightCtl = 494,
+constexpr int kPad = 22, kRow = 29, kTop = 52, kLabelW = 150, kLeftCtl = kPad + kLabelW, kColW = 204, kRightX = 404, kRightCtl = 494,
               kNumW = 150;
 }
 
@@ -149,6 +153,7 @@ void SetupPanel::resized()
     outMax_.setBounds (row (kLeftCtl + 68, 5, kNumW));
     measureOnOpen_.setBounds (row (kLeftCtl, 6, 560));
     reverseWheel_.setBounds (row (kLeftCtl, 7, 560));
+    updateCheck_.setBounds (row (kLeftCtl, 8, 560));
     for (int i = 0; i < 4; ++i) off_[i].setBounds (row (kRightCtl, i, kNumW));
     skin_.setBounds (row (kRightCtl, 4, skin_.idealWidth()).withHeight (24));
     size_.setBounds (row (kRightCtl, 5, size_.idealWidth()).withHeight (24));
@@ -171,8 +176,8 @@ void SetupPanel::paint (juce::Graphics& g)
     const int rx = kRightX;
     g.setFont (uiFont (10.0f, true, 0.15f));
     g.setColour (ink::label);
-    g.drawText ("CONVERTER", kPad, 38, 200, 14, juce::Justification::left);
-    g.drawText ("CHANNEL OFFSETS", rx, 38, 200, 14, juce::Justification::left);
+    g.drawText ("CONVERTER", kPad, 36, 200, 14, juce::Justification::left);
+    g.drawText ("CHANNEL OFFSETS", rx, 36, 200, 14, juce::Justification::left);
 
     g.setFont (uiFont (12.5f));
     auto label = [&] (int x, int i, const juce::String& t, bool enabled = true) {
@@ -189,6 +194,7 @@ void SetupPanel::paint (juce::Graphics& g)
     label (kPad, 5, "Outboard max input");
     label (kPad, 6, "On project open");
     label (kPad, 7, "Mouse wheel");
+    label (kPad, 8, "Updates");
     label (rx, 0, "Send L");
     label (rx, 1, "Send R", sendStereo_);
     label (rx, 2, "Return L");

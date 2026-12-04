@@ -27,7 +27,7 @@ target_compile_options(ni_probe_lag PRIVATE ${NI_WARNINGS})
 # GUI snapshot tool (VU GUI plan Task 9): renders the VU meter and the editor body with fixed ViewInputs to PNGs.
 add_executable(ni_gui_snapshot tools/gui_snapshot.cpp
     ${CMAKE_SOURCE_DIR}/src/gui/main_panel.cpp ${CMAKE_SOURCE_DIR}/src/gui/vu_meter.cpp ${CMAKE_SOURCE_DIR}/src/gui/level_bars.cpp
-    ${CMAKE_SOURCE_DIR}/src/gui/controls.cpp ${CMAKE_SOURCE_DIR}/src/gui/setup_panel.cpp ${CMAKE_SOURCE_DIR}/src/gui/devices_panel.cpp)
+    ${CMAKE_SOURCE_DIR}/src/gui/controls.cpp ${CMAKE_SOURCE_DIR}/src/gui/brand.cpp ${CMAKE_SOURCE_DIR}/src/gui/setup_panel.cpp ${CMAKE_SOURCE_DIR}/src/gui/devices_panel.cpp)
 target_include_directories(ni_gui_snapshot PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_definitions(ni_gui_snapshot PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 target_compile_options(ni_gui_snapshot PRIVATE ${NI_WARNINGS})
@@ -36,7 +36,7 @@ target_link_libraries(ni_gui_snapshot PRIVATE novainsert_engine juce::juce_gui_b
 # Manual screenshots (docs/manual): every editor state the user manual shows, rendered off-line like ni_gui_snapshot.
 add_executable(ni_manual_shots tools/manual_shots.cpp
     ${CMAKE_SOURCE_DIR}/src/gui/main_panel.cpp ${CMAKE_SOURCE_DIR}/src/gui/vu_meter.cpp ${CMAKE_SOURCE_DIR}/src/gui/level_bars.cpp
-    ${CMAKE_SOURCE_DIR}/src/gui/controls.cpp ${CMAKE_SOURCE_DIR}/src/gui/setup_panel.cpp ${CMAKE_SOURCE_DIR}/src/gui/devices_panel.cpp)
+    ${CMAKE_SOURCE_DIR}/src/gui/controls.cpp ${CMAKE_SOURCE_DIR}/src/gui/brand.cpp ${CMAKE_SOURCE_DIR}/src/gui/setup_panel.cpp ${CMAKE_SOURCE_DIR}/src/gui/devices_panel.cpp)
 target_include_directories(ni_manual_shots PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_definitions(ni_manual_shots PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 target_compile_options(ni_manual_shots PRIVATE ${NI_WARNINGS})

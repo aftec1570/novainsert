@@ -1,7 +1,42 @@
 # NovaInsert – version history
 
-Latest version: **1.5.0** · [Download the latest release (macOS DMG, Windows zip, Linux tar.gz)](https://github.com/aftec1570/novainsert/releases/latest) ·
+Latest version: **1.5.1** · [Download the latest release (macOS DMG, Windows zip, Linux tar.gz)](https://github.com/aftec1570/novainsert/releases/latest) ·
 [All releases](https://github.com/aftec1570/novainsert/releases) · [Bug and fix ledger](BUGS.md)
+
+## 1.5.1 – 2026-12-04
+
+Bug-fix and small feature release for macOS, Windows and Linux. Projects, presets, calibrations and settings load unchanged.
+
+- **Fixed:** after undo or redo while the transport plays, the hardware insert could go silent (or crackle) until play was
+  pressed again or the loop wrapped (BUGS.md #14, reported in the REAPER forum). NovaInsert now resyncs by itself after two
+  audio buffers in a row with late samples; the cost is one short gap of the return latency, as at a loop wrap.
+- **Diagnostics:** the LOOP line gains `resync=`, the number of automatic resyncs.
+- **New:** an update notice in the editor. When a newer NovaInsert release exists on GitHub, the top left of the editor says
+  "NovaInsert 1.5.2 is available" with a DOWNLOAD link (it opens the release page in your browser) and a small x that hides
+  the notice until a still newer release comes out. Once a day NovaInsert asks GitHub's public API for the latest release;
+  the only thing sent is the plug-in version, as the User-Agent (GitHub sees your IP address, as for any web request), and
+  nothing is stored on a server. The request runs in the background and never on the audio thread; any failure is silent.
+  SETUP has a switch, "Check for updates", on by default; off means no request is ever made. On Linux the check needs
+  libcurl (libcurl.so.4) installed, otherwise it stays off without any message.
+- **New:** the Hillside Studios logo and "hillsidestudio.io" in the top right of the editor; a click opens the website.
+- **Files:** two small text files in the NovaInsert data folder: `update-cache.txt` (the last answer and when it was asked)
+  and `update-prefs.txt` (the switch and the dismissed version).
+- No other product change.
+- Validation: unit tests for the update check (version compare, JSON fields, link whitelist, cache and back-off, cancel; no
+  network); new unit tests with a simulated host stall (block sizes 64, 256 and 1024; stalls of 3 and 10 cycles; a short
+  stall and a stall with host catch-up cause no resync; a chain of two instances; no allocation on the real-time path); the
+  full unit suite. Windows: RME Babyface Pro, REAPER 7.85, live undo scenario (silent before the fix, 10/10 signal checks
+  after it) plus the PDC, render and fault suites. macOS: Apollo (REAPER 7.84), undo and transport 4/4 and measure 13/13 on
+  direct loops. Linux: tier A and tier B (container).
+  Update check against the live GitHub API on all three systems, and quitting REAPER with three NovaInsert editors
+  open or just closed (each launch with a real update request): Windows (REAPER 7.85, NVIDIA) and macOS (REAPER 7.86),
+  REAPER gone within 2 s every time.
+
+SHA-256:
+- `NovaInsert-1.5.1-macOS-arm64.dmg`: `e58a8e824474374406805e502ff9ec2dc8e5f465562348d90b5ea0b4370e7c3e`
+- `NovaInsert-1.5.1-Windows-x64.zip`: `d8396edba76d2044b22c4d51ff6fc37c2cf5e4d8acea2a63984634bd1b9d1a08`
+- `NovaInsert-1.5.1-Linux-x86_64.tar.gz`: `e8440aee5c73cb2ee235c9b457661ce0ec9e32bd65a7628c761b9839b5a651f6`
+- `NovaInsert-1.5.1-User-Manual.pdf`: `b21cd40bd653d30fd727cf8a15ac51eed79082695150e71f6e995273efc697de`
 
 ## 1.5.0 – 2026-11-26
 

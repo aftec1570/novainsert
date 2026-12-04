@@ -118,6 +118,8 @@ NovaInsertProcessor::NovaInsertProcessor()
 NovaInsertProcessor::~NovaInsertProcessor()
 {
     stopTimer();
+    updCancel_.cancel();   // a running update request is called off and joined before anything it could touch goes
+    updateJoin();
     pDevice->removeListener (this);
     releaseOwnership();
     if (inst_) logLoop (true);
@@ -172,6 +174,7 @@ void NovaInsertProcessor::setIHostApplication (Steinberg::FUnknown* host)
     if (api.GetResourcePath != nullptr)
     {
         base = std::string (api.GetResourcePath()) + "/NovaInsert";
+        dataDir_ = std::filesystem::path (base);
         settings = ni::host::DiagLog::probeSettings (base + "/settings.json");
         if (settings.diagnostics && ! ni::host::DiagLog::get().enabled()) ni::host::DiagLog::get().enable (settings.dir.empty() ? base : settings.dir);
     }
@@ -1022,10 +1025,10 @@ void NovaInsertProcessor::logLoop (bool force)
     const auto s = inst_->engine().status();
     if (loopCfg_.B > 0) setReadOnly (Param::InherentGap, static_cast<int> (juce::jlimit<int64_t> (0, P::kPhysLoopMax, s.inherentGap)));
     char key[256];
-    std::snprintf (key, sizeof (key), "seg=%llu|gap=%lld|under=%llu|late=%llu|nan=%llu|cont=%d|lag=%d|ovf=%llu|active=%d",
+    std::snprintf (key, sizeof (key), "seg=%llu|gap=%lld|under=%llu|late=%llu|nan=%llu|cont=%d|lag=%d|ovf=%llu|resync=%llu|active=%d",
                    static_cast<unsigned long long> (s.segments), static_cast<long long> (s.inherentGap), static_cast<unsigned long long> (s.holdUnderruns),
                    static_cast<unsigned long long> (s.lateDrops), static_cast<unsigned long long> (s.nanFlushed), s.continuityOk ? 1 : 0, s.lagObserved,
-                   static_cast<unsigned long long> (s.sendOverflows), inst_->active() ? 1 : 0);
+                   static_cast<unsigned long long> (s.sendOverflows), static_cast<unsigned long long> (s.resyncs), inst_->active() ? 1 : 0);
     const bool periodic = inst_->active() && ++loopTicks_ >= 50;   // 1 s
     if (! force && ! periodic && lastLoopKey_ == key) return;
     if (periodic) loopTicks_ = 0;
@@ -1078,7 +1081,11 @@ void NovaInsertProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     ni::plugin::applyFallback (pMode->getIndex() == 1 ? ni::engine::Mode::Effect : ni::engine::Mode::Insert, io, nch, buffer.getNumSamples());
 }
 
-juce::AudioProcessorEditor* NovaInsertProcessor::createEditor() { return new ni::gui::NovaInsertEditor (*this); }
+juce::AudioProcessorEditor* NovaInsertProcessor::createEditor()
+{
+    startUpdateCheck();   // message thread: the editor opens, so look for a newer release (cache first; at most one request a day)
+    return new ni::gui::NovaInsertEditor (*this);
+}
 
 ni::gui::ViewInputs NovaInsertProcessor::viewInputs() const
 {
@@ -1123,6 +1130,9 @@ ni::gui::ViewInputs NovaInsertProcessor::viewInputs() const
     in.measureOnOpen = library_ ? library_->settings().measureOnOpen : true;
     in.skin = library_ ? library_->settings().skin : 0;
     in.reverseWheel = library_ ? library_->settings().reverseWheel : false;
+    in.updateCheck = updEnabled_;
+    std::string releaseUrl;   // the editor asks again for the link when the user clicks
+    in.updateShow = updateNotice (in.updateText, releaseUrl);
     if (library_ && ! library_->warnings().empty()) in.libraryWarning = library_->warnings().front();
     in.sendStereo = eff.sendStereo; in.retStereo = eff.retStereo;
     in.recSendStereo = pair_.sendStereo; in.recReturnStereo = pair_.retStereo;
@@ -1182,6 +1192,97 @@ void NovaInsertProcessor::setReverseWheel (bool on)
     if (! library_) return;
     const bool ok = library_->setReverseWheel (on);
     ni::host::DiagLog::get().text ("LIB", instNo_, "reverseWheel=%d|saved=%d", on ? 1 : 0, ok ? 1 : 0);
+}
+
+// ---- update check ----
+void NovaInsertProcessor::updateJoin() { if (updThread_.joinable()) updThread_.join(); }
+
+void NovaInsertProcessor::updateStop()
+{
+    updCancel_.cancel();
+    updateJoin();
+    updState_.store (0);
+    updNotice_ = ni::upd::Notice();
+}
+
+void NovaInsertProcessor::updateLoadPrefs()
+{
+    updGen_ = ni::upd::prefs_generation.load();
+    if (dataDir_.empty()) return;
+    updEnabled_ = ni::upd::prefs_enabled (dataDir_);
+    updDismissed_ = ni::upd::prefs_dismissed (dataDir_);
+}
+
+void NovaInsertProcessor::startUpdateCheck()
+{
+    if (dataDir_.empty()) return;   // not under REAPER: no data folder, no check
+    updateLoadPrefs();
+    if (updState_.load() == 1 || updState_.load() == 2) return;   // running, or its answer waits to be taken
+    updateJoin();
+    if (! updEnabled_) return;                                    // off: no request at all
+    const std::string mode = juce::SystemStats::getEnvironmentVariable ("NI_UPDATE_CHECK", {}).toStdString();
+    if (mode == "0")   // tests and diagnostics: nothing is sent, no file is written
+    {
+        updResult_ = ni::upd::cached (dataDir_, ni::upd::unix_now());
+        updState_.store (2);
+        return;
+    }
+    updCancel_.reset();
+    updState_.store (1);
+    updThread_ = std::thread ([this, mode] {
+        const ni::upd::Result r = ni::upd::check (dataDir_, ni::upd::unix_now(), [this, mode] (std::string& body) {
+            if (mode == "hang") return ni::upd::hang_until_cancelled (&updCancel_, 30.0);   // a test: a request that never answers
+            return ni::upd::fetch_latest_release (std::string (ni::engine::kVersion).c_str(), body, &updCancel_);
+        }, &updCancel_);
+        if (updCancel_.cancelled()) { updState_.store (0); return; }   // called off: no answer
+        updResult_ = r;
+        updState_.store (2);
+    });
+}
+
+void NovaInsertProcessor::pollUpdate()
+{
+    if (dataDir_.empty()) return;
+    if (updGen_ != ni::upd::prefs_generation.load())   // the choices changed (another open editor of this process)
+    {
+        const bool was = updEnabled_;
+        updateLoadPrefs();
+        if (was && ! updEnabled_) updateStop();
+        else if (! was && updEnabled_) startUpdateCheck();
+        if (updNotice_.show && updNotice_.version == updDismissed_) updNotice_.show = false;
+    }
+    if (updState_.load() != 2) return;
+    updateJoin();
+    if (updEnabled_) updNotice_ = ni::upd::notice_for (updResult_, std::string (ni::engine::kVersion), updDismissed_);
+    ni::host::DiagLog::get().text ("UPD", instNo_, "requested=%d|known=%d|tag=%s|show=%d", updResult_.requested ? 1 : 0, updResult_.known ? 1 : 0,
+                                   updResult_.tag.c_str(), updNotice_.show ? 1 : 0);
+    updState_.store (3);
+}
+
+void NovaInsertProcessor::setUpdateCheckEnabled (bool on)
+{
+    if (dataDir_.empty()) return;
+    ni::upd::set_prefs_enabled (dataDir_, on);
+    updGen_ = ni::upd::prefs_generation.load();   // our own change: no reload
+    updEnabled_ = on;
+    if (on) startUpdateCheck(); else updateStop();   // off: a running request is called off and shows nothing
+}
+
+bool NovaInsertProcessor::updateNotice (std::string& text, std::string& url) const
+{
+    if (! updEnabled_ || ! updNotice_.show) return false;
+    text = "NovaInsert " + updNotice_.version + " is available";
+    url = updNotice_.url;
+    return true;
+}
+
+void NovaInsertProcessor::dismissUpdate()
+{
+    if (! updNotice_.show || dataDir_.empty()) return;
+    updDismissed_ = updNotice_.version;
+    ni::upd::set_prefs_dismissed (dataDir_, updDismissed_);
+    updGen_ = ni::upd::prefs_generation.load();
+    updNotice_.show = false;
 }
 
 void NovaInsertProcessor::setSkin (int skin)

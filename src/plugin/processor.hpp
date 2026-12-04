@@ -21,7 +21,11 @@
 #include "engine/meters.hpp"
 #include "gui/view_model.hpp"
 #include "plugin/cal_controller.hpp"
+#include "engine/version.hpp"
+#include "plugin/update_check.hpp"
 #include <array>
+#include <filesystem>
+#include <thread>
 
 class IReaperHostApplication;
 
@@ -92,6 +96,15 @@ public:
     int meterView() const;                                    // stored choice, 0 (VU) without a library
     int meterUnit() const;                                    // stored choice, 0 (dBu) without a library
     void setReverseWheel (bool on);                           // SETUP: global trim-knob wheel direction (settings.json)
+    // Update check (1.5.1; update_check.hpp): a background thread asks GitHub at most once a day whether a newer release
+    // exists. Started on the message thread when an editor opens; the editor's slow tick polls for the answer and for
+    // changes another open editor made. Nothing here runs on the audio thread. The choices live in update-prefs.txt.
+    void startUpdateCheck();                                  // editor opened: look for a newer release (cache first; none when switched off)
+    void pollUpdate();                                        // ~8 Hz from the editor: take the thread's answer, follow prefs changes of other editors
+    bool updateCheckEnabled() const { return updEnabled_; }
+    void setUpdateCheckEnabled (bool on);                     // SETUP switch: off calls a running request off and hides the notice
+    bool updateNotice (std::string& text, std::string& url) const;   // "NovaInsert 1.5.2 is available" + the (checked) release link
+    void dismissUpdate();                                     // the x: this version stays away
 
 private:
     void timerCallback() override;
@@ -160,6 +173,19 @@ private:
     bool slotDirty_ = false;           // device changed: sync the slot name on the next timer tick (outside REAPER's set call)
     ReaProject* proj_ = nullptr;
     std::unique_ptr<ni::plugin::DeviceLibrary> library_;
+    // update check (message thread, except the thread's own run)
+    std::filesystem::path dataDir_;                // <ResourcePath>/NovaInsert (empty outside REAPER: no check, nothing written)
+    std::thread updThread_;
+    std::atomic<int> updState_ { 0 };              // 0 not started, 1 running, 2 answer ready, 3 answer taken
+    ni::upd::Result updResult_;                    // the thread's answer (read after updState_ is 2)
+    ni::upd::Notice updNotice_;                    // what the editor shows
+    bool updEnabled_ = true;
+    std::string updDismissed_;
+    std::uint32_t updGen_ = 0;                     // ni::upd::prefs_generation at the last read
+    ni::upd::Cancel updCancel_;                    // calls the running request off (destroy, switch turned off)
+    void updateJoin();
+    void updateStop();
+    void updateLoadPrefs();
     int claimedDevice_ = -1;           // device parameter value last applied (-1 = never)
     bool pairOwned_ = false;
     bool conflicted_ = false;

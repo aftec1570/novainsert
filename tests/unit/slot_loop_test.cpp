@@ -744,3 +744,168 @@ TEST_CASE("slot_loop_rt_no_alloc_with_meters_and_looping_probe")
     }
     REQUIRE(sm.read(-20.0f).peakDb[0] > -21.0f);
 }
+
+namespace
+{
+// Host stall scenario: play at P, run `pre` cycles, stall `stall` playing cycles (the host skips process(), PRE/POST go on),
+// run `post` cycles. Returns L0 = the host label at the stall (the first label the stalled host never delivered).
+struct StallRun
+{
+    int64_t L0 = 0;
+    int64_t end = 0;      // first project position not covered by the post-stall window
+};
+
+StallRun runStall(HostSim& s, int B, int pre, int stall, int post, bool catchUp)
+{
+    StallRun r;
+    s.play(0);
+    s.runCycles(pre);
+    r.L0 = s.nextLabel();
+    s.stallCycles = stall; s.catchUp = catchUp;
+    s.runCycles(stall + post);
+    r.end = s.nextLabel() - s.rTotal();
+    (void) B;
+    return r;
+}
+} // namespace
+
+TEST_CASE("slot_loop_resyncs_after_host_stall")
+{
+    // REAPER undo: processBlock is skipped for `stall` device cycles while the hook keeps running; afterwards the host resumes at
+    // the contiguous position, no segment starts, and every send frame reaches POST after its slot (2-block margin used up).
+    // The hook detects kResyncCycles = 2 fully late cycles, process() starts a segment at its next block (one-block burst, like an
+    // unprimed loop wrap).
+    // Silent run, derived (in project positions q = host label − R_total): the resumed host's first two cycles (labels L0 .. L0 + 2B − 1,
+    // the detection cycles) are fully late, so the old segment keeps playing them, but their outputs (q < L0 + 2B − R) are returns of
+    // sends made BEFORE the stall and come back exact. The new segment starts at p0 = L0 + 2B with a one-block burst (unprimed, like a
+    // loop wrap): its first R outputs, positions p0 − R .. p0 − 1, are silent (LIMITATION, inherentGap), then exact from p0. So the
+    // silent run is exactly R samples, [L0 + 2B − R, L0 + 2B), independent of B and of the stall length; the stall's own duration is
+    // a gap in the host's output that no engine can fill.
+    const int B = GENERATE(64, 256, 1024);
+    const int stall = GENERATE(3, 10);
+    const int32_t physLoop = 2 * B, R = physLoop + 2 * B;
+    SlotLoopEngine e; e.prepare(B); e.setRouting(kStereo); REQUIRE(e.setLatency(physLoop, R));
+    const int pre = 1000, post = 300;
+    HostSim s(B, B, static_cast<int64_t>(pre + stall + post + 20) * B + 8 * R, static_cast<int64_t>(pre + stall + post + 20) * B);
+    s.add(e, 2, physLoop, R);
+    const auto r = runStall(s, B, pre, stall, post, false);
+    INFO("B=" << B << " stall=" << stall << " L0=" << r.L0);
+    const auto st = e.status();
+    REQUIRE(st.resyncs == 1);
+    REQUIRE(st.segments == 2);
+    const int64_t gapEnd = r.L0 + 2 * B, gapFrom = gapEnd - R;
+    REQUIRE(checkGapThenExact(s, physLoop, 0, gapFrom) == 0);        // before the silent run: exact
+    REQUIRE(checkGapThenExact(s, gapFrom, gapEnd, r.end) == 0);      // the bounded silent run, then exact to the end
+    REQUIRE(st.holdUnderruns == 0);
+    REQUIRE(st.lagObserved == R);
+    REQUIRE(st.stableCycles > 2);
+    REQUIRE(st.lateDrops > 0);
+}
+
+TEST_CASE("slot_loop_resyncs_after_partial_lag")
+{
+    // Live bench (RME Babyface, B 256): after an undo the host was behind the hardware by 568 samples, not a whole number of
+    // buffers, so every cycle had a few late frames while the rest still hit (a hole per cycle, never fully late). Model: a stall of
+    // 2 cycles plus a one-shot short block (B − shortBy samples), so the lag exceeds the 2-block margin by `shortBy` samples.
+    // Cycles after the stall: the first resumed cycle is still inside the margin (no late frame), the next two each drop `shortBy`
+    // frames late (partially late, hits remain), so kResyncCycles = 2 counts them and process() starts a segment in the cycle after.
+    // That block's label is p0 = L0 + 3B − shortBy (three resumed cycles delivered 3B − shortBy samples). Silent run (positions
+    // q = label − R_total): the new segment's first R outputs, [p0 − R, p0), exact from p0 on; earlier positions are exact. Late
+    // drops total exactly 2·shortBy and stay flat after the resync.
+    const int B = GENERATE(64, 256);
+    const int shortBy = GENERATE_COPY(1, 56, B / 2);
+    const int32_t physLoop = 2 * B, R = physLoop + 2 * B;
+    SlotLoopEngine e; e.prepare(B); e.setRouting(kStereo); REQUIRE(e.setLatency(physLoop, R));
+    const int pre = 1000, stall = 2, post = 300;
+    const int64_t cyc = pre + stall + post + 20;
+    HostSim s(B, B, cyc * B + 8 * R, cyc * B);
+    s.add(e, 2, physLoop, R);
+    s.play(0);
+    s.runCycles(pre);
+    const int64_t L0 = s.nextLabel();
+    s.stallCycles = stall; s.shortBy = shortBy;
+    s.runCycles(stall + 20);
+    const uint64_t lateAfter = e.status().lateDrops;
+    s.runCycles(post - 20);
+    const int64_t end = s.nextLabel() - s.rTotal();
+    INFO("B=" << B << " shortBy=" << shortBy);
+    const auto st = e.status();
+    REQUIRE(st.resyncs == 1);
+    REQUIRE(st.segments == 2);
+    REQUIRE(st.lateDrops == lateAfter);                              // flat: no hole per cycle any more
+    REQUIRE(st.lateDrops == static_cast<uint64_t>(2 * shortBy));
+    const int64_t p0 = L0 + 3 * B - shortBy, gapFrom = p0 - R;
+    REQUIRE(checkGapThenExact(s, physLoop, 0, gapFrom) == 0);
+    REQUIRE(checkGapThenExact(s, gapFrom, p0, end) == 0);
+    REQUIRE(st.holdUnderruns == 0);
+    REQUIRE(st.lagObserved == R);
+}
+
+TEST_CASE("slot_loop_no_resync_on_one_cycle_stall")
+{
+    const int B = GENERATE(64, 1024);
+    const int32_t physLoop = 2 * B, R = physLoop + 2 * B;
+    SlotLoopEngine e; e.prepare(B); e.setRouting(kStereo); REQUIRE(e.setLatency(physLoop, R));
+    const int pre = 500, post = 300;
+    HostSim s(B, B, static_cast<int64_t>(pre + 1 + post + 20) * B + 8 * R, static_cast<int64_t>(pre + 1 + post + 20) * B);
+    s.add(e, 2, physLoop, R);
+    const auto r = runStall(s, B, pre, 1, post, false);
+    INFO("B=" << B);
+    REQUIRE(e.status().resyncs == 0);
+    REQUIRE(e.status().segments == 1);
+    REQUIRE(e.status().lateDrops == 0);
+    REQUIRE(checkGapThenExact(s, physLoop, 0, r.end) == 0);          // absorbed by the margin: exact throughout
+}
+
+TEST_CASE("slot_loop_no_resync_when_host_catches_up")
+{
+    const int B = GENERATE(64, 1024);
+    const int32_t physLoop = 2 * B, R = physLoop + 2 * B;
+    SlotLoopEngine e; e.prepare(B); e.setRouting(kStereo); REQUIRE(e.setLatency(physLoop, R));
+    const int pre = 500, post = 300;
+    HostSim s(B, B, static_cast<int64_t>(pre + 3 + post + 20) * B + 8 * R, static_cast<int64_t>(pre + 3 + post + 20) * B);
+    s.add(e, 2, physLoop, R);
+    const auto r = runStall(s, B, pre, 3, post, true);
+    INFO("B=" << B);
+    REQUIRE(e.status().resyncs == 0);
+    REQUIRE(e.status().segments == 1);
+    // the stalled stretch itself plays late; once the catch-up burst is through the stream is exact again
+    REQUIRE(checkGapThenExact(s, physLoop, 0, r.L0 - R) == 0);
+    REQUIRE(checkGapThenExact(s, r.L0 + 8 * B, 0, r.end) == 0);
+}
+
+TEST_CASE("slot_loop_chain_of_two_resyncs_after_host_stall")
+{
+    const int B = GENERATE(64, 256);
+    const int32_t pl[2] { 2 * B, 2 * B + 7 }, R[2] { pl[0] + 2 * B, pl[1] + 2 * B };
+    SlotLoopEngine e[2];
+    const int pre = 1000, stall = 5, post = 300;
+    const int64_t cyc = pre + stall + post + 20;
+    HostSim s(B, B, cyc * B + 8 * (R[0] + R[1]), cyc * B);
+    for (int i = 0; i < 2; ++i) { e[i].prepare(B); e[i].setRouting(kStereo); REQUIRE(e[i].setLatency(pl[i], R[i])); s.add(e[i], 2, pl[i], R[i]); }
+    const auto r = runStall(s, B, pre, stall, post, false);
+    INFO("B=" << B);
+    const int32_t rt = R[0] + R[1];
+    for (auto& x : e) { REQUIRE(x.status().resyncs == 1); REQUIRE(x.status().segments == 2); REQUIRE(x.status().holdUnderruns == 0); }
+    // same derivation as the single instance with R_total: silent [L0 + 2B − R_total, L0 + 2B), exact before and after
+    const int64_t gapEnd = r.L0 + 2 * B;
+    REQUIRE(checkGapThenExact(s, pl[0] + R[1], 0, gapEnd - rt) == 0);
+    REQUIRE(checkGapThenExact(s, gapEnd - rt, gapEnd, r.end) == 0);
+}
+
+TEST_CASE("slot_loop_rt_no_alloc_through_host_stall_and_resync")
+{
+    const int B = 64; const int32_t physLoop = 2 * B, R = physLoop + 2 * B;
+    SlotLoopEngine e; e.prepare(B); e.setRouting(kStereo); REQUIRE(e.setLatency(physLoop, R));
+    HostSim s(B, B, 80000, 70000);
+    s.add(e, 2, physLoop, R);
+    s.play(0);
+    {
+        AllocGuard g;
+        s.runCycles(300);
+        s.stallCycles = 6;
+        s.runCycles(100);
+        REQUIRE(AllocGuard::count() == 0);
+    }
+    REQUIRE(e.status().resyncs == 1);
+}

@@ -2,6 +2,7 @@
 #include "engine/version.hpp"
 #include "plugin/parameters.hpp"
 #include "plugin/processor.hpp"
+#include "plugin/update_check.hpp"
 #include <algorithm>
 
 namespace ni::gui
@@ -43,6 +44,12 @@ NovaInsertEditor::NovaInsertEditor (NovaInsertProcessor& p) : juce::AudioProcess
     panel_.setup.onMeasureOnOpen = [this] (bool on) { proc_.setMeasureOnOpen (on); };
     panel_.setup.onReverseWheel = [this] (bool on) { proc_.setReverseWheel (on); };
     panel_.setup.onSkin = [this] (int s) { proc_.setSkin (s); refreshSlow(); };
+    panel_.setup.onUpdateCheck = [this] (bool on) { proc_.setUpdateCheckEnabled (on); refreshSlow(); };
+    panel_.updateNotice.onOpen = [this] {   // only the project's own GitHub release links are ever opened (update_check.hpp)
+        std::string text, url;
+        if (proc_.updateNotice (text, url)) juce::URL (juce::String (ni::upd::safe_release_url (url))).launchInDefaultBrowser();
+    };
+    panel_.updateNotice.onDismiss = [this] { proc_.dismissUpdate(); refreshSlow(); };
     panel_.devices.onSave = [this] (const ni::plugin::DeviceRecord& r) { return proc_.saveDevice (r); };
     panel_.devices.onDelete = [this] (const std::string& id) { return proc_.deleteDevice (id); };
     proc_.pollLibrary();
@@ -108,6 +115,7 @@ void NovaInsertEditor::resized()
 
 void NovaInsertEditor::refreshSlow()
 {
+    proc_.pollUpdate();   // the update thread's answer, or a change another editor made to the update choices
     const auto in = proc_.viewInputs();
     if (const Skin s = skinFromStored (in.skin); s != currentSkin())
     {

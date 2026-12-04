@@ -6,6 +6,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "engine/meters.hpp"
+#include "gui/brand.hpp"
 #include "gui/controls.hpp"
 #include "gui/devices_panel.hpp"
 #include "gui/level_bars.hpp"
@@ -76,6 +77,8 @@ public:
     juce::ComboBox device;
     SetupPanel setup;
     DevicesPanel devices;
+    BrandBadge brand;           // top band right: the Hillside logo + hillsidestudio.io (opens the website)
+    UpdateNotice updateNotice;  // top band left: "NovaInsert x.y.z is available" DOWNLOAD x (shown while a newer release is known)
 
     std::function<void (int deviceIndex)> onSelectDevice;   // 0 = none, else library index + 1
     std::function<void (int action)> onCal;                  // 1 = SEND CAL toggle, 2 = RETURN CAL, 3 = cancel

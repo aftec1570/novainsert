@@ -36,11 +36,20 @@ juce_add_plugin(NovaInsert
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE)
-target_sources(NovaInsert PRIVATE plugin/processor.cpp plugin/processor.hpp host/render_window.hpp host/render_window_title.hpp gui/editor.cpp gui/editor.hpp gui/main_panel.cpp gui/main_panel.hpp gui/vu_meter.cpp gui/vu_meter.hpp gui/level_bars.cpp gui/level_bars.hpp gui/bar_scale.hpp gui/controls.cpp gui/controls.hpp gui/setup_panel.cpp gui/setup_panel.hpp gui/devices_panel.cpp gui/devices_panel.hpp gui/view_model.hpp gui/vu_needle.hpp)
+target_sources(NovaInsert PRIVATE plugin/processor.cpp plugin/processor.hpp host/render_window.hpp host/render_window_title.hpp gui/editor.cpp gui/editor.hpp gui/main_panel.cpp gui/main_panel.hpp gui/vu_meter.cpp gui/vu_meter.hpp gui/level_bars.cpp gui/level_bars.hpp gui/bar_scale.hpp gui/controls.cpp gui/controls.hpp gui/setup_panel.cpp gui/setup_panel.hpp gui/devices_panel.cpp gui/devices_panel.hpp gui/view_model.hpp gui/vu_needle.hpp plugin/update_check.hpp gui/brand.cpp gui/brand.hpp)
 if(APPLE)
-  target_sources(NovaInsert PRIVATE host/render_window_mac.mm)
+  target_sources(NovaInsert PRIVATE host/render_window_mac.mm plugin/update_fetch_mac.mm)
+  # The fetcher's blocks hand NSData out of NSURLSession's completion handler: written for ARC. The plugin's other .mm files are
+  # manual reference counting (JUCE's default); without ARC the body was freed under the reader (REAPER crash, MacBook 2026-12-04).
+  set_source_files_properties(plugin/update_fetch_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 else()
   target_sources(NovaInsert PRIVATE host/render_window_win.cpp)   # Win32, or SWELL via SWELL_dllMain on Linux
+  if(WIN32)
+    target_sources(NovaInsert PRIVATE plugin/update_fetch_win.cpp)   # update check: WinHTTP
+    target_link_libraries(NovaInsert PRIVATE winhttp)
+  else()
+    target_sources(NovaInsert PRIVATE plugin/update_fetch_linux.cpp)   # update check: libcurl, loaded at run time (dl is linked via novainsert_host)
+  endif()
 endif()
 target_include_directories(NovaInsert PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(NovaInsert SYSTEM PRIVATE

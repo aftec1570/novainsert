@@ -1,12 +1,11 @@
 # NovaInsert
 
 **A REAPER-only VST3 hardware insert for macOS (Apple silicon), Windows (x64) and Linux (x86_64) that measures its own latency.**
-Version 1.5.0 · by [Hillside Studios](https://hillsidestudio.io) · free to use, provided as is without any warranty (see [License](#license)).
+Version 1.5.1 · by [Hillside Studios](https://hillsidestudio.io) · free to use, provided as is without any warranty (see [License](#license)).
 
-**[Download NovaInsert 1.5.0](https://github.com/aftec1570/novainsert/releases/latest)**: macOS (signed and notarized DMG) ·
+**[Download NovaInsert 1.5.1](https://github.com/aftec1570/novainsert/releases/latest)**: macOS (signed and notarized DMG) ·
 Windows x64 (zip) · Linux x86_64 (tar.gz, beta) ·
-[User manual](docs/manual/NovaInsert-User-Manual.md) ([PDF](docs/manual/NovaInsert-User-Manual.pdf)) ·
-[Support on Ko-fi](https://ko-fi.com/hillsidestudio)
+[User manual](docs/manual/NovaInsert-User-Manual.md) ([PDF](docs/manual/NovaInsert-User-Manual.pdf))
 
 ![NovaInsert in REAPER](docs/manual/img/reaper_window.png)
 
@@ -93,17 +92,17 @@ are welcome.
 
 ### macOS
 
-1. Download `NovaInsert-1.5.0-macOS-arm64.dmg` from the [release page](https://github.com/aftec1570/novainsert/releases/latest).
-2. Open the DMG and double-click "Install NovaInsert 1.5.0.pkg".
+1. Download `NovaInsert-1.5.1-macOS-arm64.dmg` from the [release page](https://github.com/aftec1570/novainsert/releases/latest).
+2. Open the DMG and double-click "Install NovaInsert 1.5.1.pkg".
 3. Read and accept the license agreement; the installer copies the plug-in to `/Library/Audio/Plug-Ins/VST3`.
    The package is signed with an Apple Developer ID and notarized by Apple, so macOS opens it without a security prompt.
 4. In REAPER: Options → Preferences → Plug-ins → VST → "Re-scan". Add "VST3: NovaInsert (Hillside Studios)" to a track.
 
 ### Windows
 
-1. Download `NovaInsert-1.5.0-Windows-x64.zip` and its `.sha256` from the
+1. Download `NovaInsert-1.5.1-Windows-x64.zip` and its `.sha256` from the
    [release page](https://github.com/aftec1570/novainsert/releases/latest); check it in PowerShell with
-   `Get-FileHash NovaInsert-1.5.0-Windows-x64.zip` against the value in the `.sha256` file.
+   `Get-FileHash NovaInsert-1.5.1-Windows-x64.zip` against the value in the `.sha256` file.
 2. Unpack the zip and copy the folder `NovaInsert.vst3` to `C:\Program Files\Common Files\VST3\` (needs administrator rights).
    The zip is not code-signed, so Windows or your browser may warn about an unknown publisher.
 3. In REAPER: select the ASIO driver of your interface (Options → Preferences → Audio → Device), then
@@ -111,9 +110,9 @@ are welcome.
 
 ### Linux (beta)
 
-1. Download `NovaInsert-1.5.0-Linux-x86_64.tar.gz` and its `.sha256` from the
+1. Download `NovaInsert-1.5.1-Linux-x86_64.tar.gz` and its `.sha256` from the
    [release page](https://github.com/aftec1570/novainsert/releases/latest); check it with `sha256sum -c *.sha256`.
-2. `tar xzf NovaInsert-1.5.0-Linux-x86_64.tar.gz && ./install.sh` copies the plug-in to `~/.vst3` (no sudo). For all
+2. `tar xzf NovaInsert-1.5.1-Linux-x86_64.tar.gz && ./install.sh` copies the plug-in to `~/.vst3` (no sudo). For all
    users, copy `NovaInsert.vst3` to `/usr/lib/vst3/` instead.
 3. In REAPER: select the ALSA driver and a specific device (or JACK, beta, see "JACK and PipeWire on Linux"), then
    Options → Preferences → Plug-ins → VST → "Re-scan".
@@ -160,12 +159,20 @@ DELETE is refused while another track uses the preset. The presets live in
 | 10 | MODE | INSERT (measured loop) or EFFECT (driver latency, tails preserved) |
 | 11 | SEND and RETURN | shown for a stereo send / return only: STEREO uses both channels, L or R uses that one side of the unit |
 | 12 | PRESET SETUP | the preset editor: create, edit, duplicate and delete devices |
-| 13 | SETUP | converter alignment, 0 VU reference, channel offsets, skin, editor size, measure on project open |
+| 13 | SETUP | converter alignment, 0 VU reference, channel offsets, skin, editor size, measure on project open, update check |
 | 14 | Status lines | calibration messages, the failure reason, warnings and tips |
 | 15 | Footer | time of the last measurement, the algorithm version and the plug-in version |
 | 16 | VU / TUBE / LED / TWIN | switches the meter area between the two VU faces and three level-bar looks |
 | 17 | dBu / dBFS | the unit of both meters' readouts |
 | 18 | RE-CALIBRATION | measures the loop again; available only after a failed calibration |
+
+The top band carries the Hillside Studios logo with "hillsidestudio.io" (a click opens the website) and, when a newer release
+exists, an update notice with a DOWNLOAD link.
+
+**Update check.** Once a day NovaInsert asks GitHub's public API for the latest release and shows a notice when a newer one
+exists. The only data sent is the plug-in version as the User-Agent (GitHub sees your IP address, as for any web request);
+the request runs in the background and a failure is silent. SETUP has a switch, "Check for updates", on by default; off
+means nothing is ever sent. On Linux the check needs libcurl installed, otherwise it stays off.
 
 Rest the mouse pointer on any control for a moment and a short tip says what it does. The window resizes from its lower
 right corner between 50 % and 300 %; everything is vector-drawn, so it stays sharp at any size and on Retina displays.
@@ -291,7 +298,7 @@ pass have no hardware return yet. NovaInsert reports the gap instead of hiding i
 - REAPER's "anticipative FX processing" breaks a live hardware loop. NovaInsert turns it off for every track that holds an
   instance (and the folders above it) and restores it when the last instance leaves. The global preference is never touched.
 - `…/REAPER/NovaInsert/devices.json` holds the presets, `…/REAPER/NovaInsert/calibrations.json` the measured loops (one
-  per interface, channels, buffer size, routing and mode) and `…/REAPER/NovaInsert/settings.json` the global settings. The
+  per interface, channels, buffer size, routing and mode) and `…/REAPER/NovaInsert/settings.json` the global settings (`update-cache.txt` and `update-prefs.txt` belong to the update check). The
   REAPER project stores a snapshot of the instance's preset and calibration, so a later edit of the library cannot change
   how an old project sounds.
 
@@ -310,7 +317,7 @@ pass have no hardware return yet. NovaInsert reports the gap instead of hiding i
 | Re-apply anticipative FX fix | trigger | the same as the button |
 | State, Physical loop, Reported PDC, Inherent gap, CAL action, CAL status | read only | for scripts and controllers |
 
-## Limitations of version 1.5.0
+## Limitations of version 1.5.1
 
 - 44.1, 48, 88.2, 96 or 192 kHz (hardware-validated on the Apollo at all five; change the rate only with the transport stopped, every loop then re-measures on its own), REAPER 7.6 or newer (tested on 7.83, 7.84, 7.85 and 7.86), VST3 only.
 - macOS Apple silicon, Windows x64 and Linux x86_64 only. CoreAudio (macOS), ASIO (Windows) and ALSA (Linux) only, plus JACK / PipeWire-JACK on Linux as a beta (tested on a virtual JACK server only).
@@ -368,11 +375,6 @@ docs/manual/NovaInsert-User-Manual.html docs/manual/NovaInsert-User-Manual.pdf` 
 
 NovaInsert is made by Hillside Studios. If you are interested in the studio and its work, visit
 [hillsidestudio.io](https://hillsidestudio.io).
-
-## Support
-
-NovaInsert is free. If it saves you time at the patchbay, you can buy me a coffee on
-**[Ko-fi](https://ko-fi.com/hillsidestudio)**. It keeps the free plugins coming.
 
 ## License
 
