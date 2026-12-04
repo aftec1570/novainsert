@@ -5,7 +5,8 @@ Version 1.5.1 · by [Hillside Studios](https://hillsidestudio.io) · free to use
 
 **[Download NovaInsert 1.5.1](https://github.com/aftec1570/novainsert/releases/latest)**: macOS (signed and notarized DMG) ·
 Windows x64 (zip) · Linux x86_64 (tar.gz, beta) ·
-[User manual](docs/manual/NovaInsert-User-Manual.md) ([PDF](docs/manual/NovaInsert-User-Manual.pdf))
+[User manual](docs/manual/NovaInsert-User-Manual.md) ([PDF](docs/manual/NovaInsert-User-Manual.pdf)) ·
+[Support on Ko-fi](https://ko-fi.com/hillsidestudio)
 
 ![NovaInsert in REAPER](docs/manual/img/reaper_window.png)
 
@@ -383,3 +384,8 @@ warranty**; Hillside Studios accepts no liability for damage to equipment, heari
 or the GUI design requires prior consultation with Hillside Studios. Full terms: `LICENSE.md`. Built with JUCE 8 (JUCE 8 EULA)
 and the VST3 SDK (MIT). VST is a trademark of Steinberg Media Technologies GmbH. REAPER is a trademark of Cockos
 Incorporated.
+
+## Support
+
+NovaInsert is free. If it saves you time at the patchbay, you can buy me a coffee on
+**[Ko-fi](https://ko-fi.com/hillsidestudio)**. It keeps the free plugins coming.
