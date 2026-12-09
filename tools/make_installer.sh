@@ -68,7 +68,7 @@ MANUAL="$ROOT/docs/manual/NovaInsert-User-Manual.pdf"
 [ -f "$MANUAL" ] || { echo "missing $MANUAL – run: python3 -I tools/manual_build.py docs/manual/NovaInsert-User-Manual.md docs/manual/NovaInsert-User-Manual.html $MANUAL" >&2; exit 2; }
 cp "$MANUAL" "$WORK/dmg/NovaInsert User Manual.pdf"
 cat > "$WORK/dmg/READ ME FIRST.txt" <<TXT
-NovaInsert $VERSION – REAPER-only VST3 hardware insert plug-in for macOS (Apple silicon)
+NovaInsert $VERSION – REAPER-only VST3 hardware insert plug-in for macOS (Apple silicon and Intel)
 
 1. Double-click "Install NovaInsert $VERSION.pkg" and follow the steps (you must accept the license).
 2. In REAPER: Options > Preferences > Plug-ins > VST > Re-scan, then add "VST3: NovaInsert" to a track.
@@ -79,7 +79,8 @@ levels; never calibrate into a monitoring path.
 
 $GATE
 TXT
-DMG="$OUT/NovaInsert-$VERSION-macOS-arm64.dmg"; rm -f "$DMG"
+TAG=$(sed -n 's/^NI_PLATFORM_TAG:[A-Z]*=//p' "$BUILD/CMakeCache.txt"); [ -n "$TAG" ] || { echo "NI_PLATFORM_TAG not in $BUILD/CMakeCache.txt" >&2; exit 2; }
+DMG="$OUT/NovaInsert-$VERSION-$TAG.dmg"; rm -f "$DMG"
 hdiutil create -quiet -volname "NovaInsert $VERSION" -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG"
 if [ -n "${NI_SIGN_IDENTITY:-}" ] && [ "$NI_SIGN_IDENTITY" != "-" ]; then   # the container too (Apple: sign, then notarise the DMG)
     codesign --timestamp --sign "$NI_SIGN_IDENTITY" "$DMG"

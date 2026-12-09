@@ -22,6 +22,9 @@ Bug-fix and small feature release for macOS, Windows and Linux. Projects, preset
 - **Files:** two small text files in the NovaInsert data folder: `update-cache.txt` (the last answer and when it was asked)
   and `update-prefs.txt` (the switch and the dismissed version).
 - No other product change.
+- **Added 2026-12-09:** a universal macOS DMG (Apple silicon and Intel), `NovaInsert-1.5.1-macOS-universal.dmg`, same
+  1.5.1 source. The Intel part passes the full unit suite under Rosetta; it has not yet run on a real Intel Mac. The
+  user manual names Intel Macs (the PDF checksum below changed with it).
 - Validation: unit tests for the update check (version compare, JSON fields, link whitelist, cache and back-off, cancel; no
   network); new unit tests with a simulated host stall (block sizes 64, 256 and 1024; stalls of 3 and 10 cycles; a short
   stall and a stall with host catch-up cause no resync; a chain of two instances; no allocation on the real-time path); the
@@ -34,9 +37,10 @@ Bug-fix and small feature release for macOS, Windows and Linux. Projects, preset
 
 SHA-256:
 - `NovaInsert-1.5.1-macOS-arm64.dmg`: `e58a8e824474374406805e502ff9ec2dc8e5f465562348d90b5ea0b4370e7c3e`
+- `NovaInsert-1.5.1-macOS-universal.dmg`: `99a96374ebcf2a873764192dfb6d1564e0340a014402da0e2b23fafabe5c1fee`
 - `NovaInsert-1.5.1-Windows-x64.zip`: `d8396edba76d2044b22c4d51ff6fc37c2cf5e4d8acea2a63984634bd1b9d1a08`
 - `NovaInsert-1.5.1-Linux-x86_64.tar.gz`: `e8440aee5c73cb2ee235c9b457661ce0ec9e32bd65a7628c761b9839b5a651f6`
-- `NovaInsert-1.5.1-User-Manual.pdf`: `b21cd40bd653d30fd727cf8a15ac51eed79082695150e71f6e995273efc697de`
+- `NovaInsert-1.5.1-User-Manual.pdf`: `ec54fcc097be14bc2d6ffe1aa52b808754af2b8c5f223047198e20b3eda18d5f`
 
 ## 1.5.0 – 2026-11-26
 

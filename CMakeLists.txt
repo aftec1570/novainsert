@@ -3,11 +3,11 @@ project(NovaInsert VERSION 1.5.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# Supported targets (1.3.0): macOS arm64, Windows x64 (MSVC, ASIO), Linux x86_64 (ALSA). NI_PLATFORM_TAG names release assets.
+# Supported targets: macOS universal (arm64 + x86_64; the x86_64 slice is untested on real Intel hardware), Windows x64 (MSVC, ASIO), Linux x86_64 (ALSA). NI_PLATFORM_TAG names release assets.
 if(APPLE)
-  set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "" FORCE)
+  set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "" FORCE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "" FORCE)
-  set(NI_PLATFORM_TAG macOS-arm64)
+  set(NI_PLATFORM_TAG macOS-universal)
 elseif(WIN32)
   if(NOT CMAKE_GENERATOR_PLATFORM STREQUAL "x64" AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "NovaInsert builds for Windows x64 only")

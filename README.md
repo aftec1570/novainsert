@@ -1,6 +1,6 @@
 # NovaInsert
 
-**A REAPER-only VST3 hardware insert for macOS (Apple silicon), Windows (x64) and Linux (x86_64) that measures its own latency.**
+**A REAPER-only VST3 hardware insert for macOS (universal: Apple silicon and Intel), Windows (x64) and Linux (x86_64) that measures its own latency.**
 Version 1.5.1 · by [Hillside Studios](https://hillsidestudio.io) · free to use, provided as is without any warranty (see [License](#license)).
 
 **[Download NovaInsert 1.5.1](https://github.com/aftec1570/novainsert/releases/latest)**: macOS (signed and notarized DMG) ·
@@ -56,7 +56,7 @@ You are responsible for the routing, the monitoring level and the hardware. See 
 | Requirement | Value |
 |---|---|
 | Host | REAPER 7.6 or newer (tested on 7.83, 7.84, 7.85 and 7.86) |
-| Platform | macOS on Apple silicon (arm64); Windows 10 or 11 x64; Linux x86_64 with glibc 2.35 or newer (Ubuntu 22.04 or newer), beta |
+| Platform | macOS universal (arm64 and x86_64; the x86_64 slice is untested on real Intel hardware, only under Rosetta); Windows 10 or 11 x64; Linux x86_64 with glibc 2.35 or newer (Ubuntu 22.04 or newer), beta |
 | Plug-in format | VST3 only |
 | Sample rate | 44.1, 48, 88.2, 96 or 192 kHz (macOS: hardware-validated on the Apollo at all five; change the rate only while stopped) |
 | Audio device | macOS: one specific CoreAudio device selected in REAPER, not the system default; Windows: the interface's native ASIO driver; Linux: one specific ALSA device (`hw:` or `plughw:`), not `default`, or JACK / PipeWire-JACK (beta) |
@@ -93,7 +93,7 @@ are welcome.
 
 ### macOS
 
-1. Download `NovaInsert-1.5.1-macOS-arm64.dmg` from the [release page](https://github.com/aftec1570/novainsert/releases/latest).
+1. Download `NovaInsert-1.5.1-macOS-universal.dmg` from the [release page](https://github.com/aftec1570/novainsert/releases/latest).
 2. Open the DMG and double-click "Install NovaInsert 1.5.1.pkg".
 3. Read and accept the license agreement; the installer copies the plug-in to `/Library/Audio/Plug-Ins/VST3`.
    The package is signed with an Apple Developer ID and notarized by Apple, so macOS opens it without a security prompt.
@@ -321,7 +321,7 @@ pass have no hardware return yet. NovaInsert reports the gap instead of hiding i
 ## Limitations of version 1.5.1
 
 - 44.1, 48, 88.2, 96 or 192 kHz (hardware-validated on the Apollo at all five; change the rate only with the transport stopped, every loop then re-measures on its own), REAPER 7.6 or newer (tested on 7.83, 7.84, 7.85 and 7.86), VST3 only.
-- macOS Apple silicon, Windows x64 and Linux x86_64 only. CoreAudio (macOS), ASIO (Windows) and ALSA (Linux) only, plus JACK / PipeWire-JACK on Linux as a beta (tested on a virtual JACK server only).
+- macOS (universal arm64 + x86_64; Intel slice untested on real hardware), Windows x64 and Linux x86_64 only. CoreAudio (macOS), ASIO (Windows) and ALSA (Linux) only, plus JACK / PipeWire-JACK on Linux as a beta (tested on a virtual JACK server only).
 - Windows is validated on one interface (RME Babyface Pro) with cable loops; other ASIO interfaces are untested. The zip is not code-signed.
 - Linux is functionally validated in a virtual environment; hardware timing validation pending (beta).
 - Presets are stored by position: deleting one shifts the later ones in projects not reopened since.
@@ -333,7 +333,7 @@ pass have no hardware return yet. NovaInsert reports the gap instead of hiding i
 
 ## Build from source
 
-Requirements: CMake 3.25 or newer and a C++20 compiler; macOS on Apple silicon (Xcode command line tools), Windows x64
+Requirements: CMake 3.25 or newer and a C++20 compiler; macOS, universal arm64 + x86_64 (Xcode command line tools), Windows x64
 (Visual Studio 2022, MSVC) or Linux x86_64 (GCC 11 or newer). JUCE 8 (which carries the VST3 SDK), the REAPER SDK and Catch2 are git submodules. Linux build
 dependencies (Ubuntu 22.04 package names): `build-essential cmake ninja-build libasound2-dev libx11-dev libxrandr-dev
 libxinerama-dev libxcursor-dev libxext-dev libfreetype6-dev libfontconfig1-dev libgl1-mesa-dev`.
@@ -354,7 +354,7 @@ validated the plug-in on a real audio interface (REAPER scripts and captures) is
 
 ### Installer and release
 
-`tools/make_installer.sh` builds `dist/NovaInsert-<version>-macOS-arm64.dmg` from the Release VST3: a standard macOS installer
+`tools/make_installer.sh` builds `dist/NovaInsert-<version>-macOS-universal.dmg` from the Release VST3: a standard macOS installer
 (welcome → license agreement that must be accepted → install to `/Library/Audio/Plug-Ins/VST3`) plus `LICENSE.md`, the
 manual PDF and a read-me. Without the identities below the build is unsigned (macOS then needs System Settings → Privacy & Security → "Open
 Anyway"). Signed, notarized release build (the published DMG is built this way):

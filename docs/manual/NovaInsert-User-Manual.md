@@ -1,6 +1,6 @@
 # NovaInsert User Manual
 
-Version 1.5.1 · December 2026 · REAPER-only VST3 hardware insert for macOS (Apple silicon) · by Hillside Studios, [hillsidestudio.io](https://hillsidestudio.io)
+Version 1.5.1 · December 2026 · REAPER-only VST3 hardware insert for macOS (Apple silicon and Intel) · by Hillside Studios, [hillsidestudio.io](https://hillsidestudio.io)
 
 ![NovaInsert in REAPER](img/reaper_window.png)
 
@@ -34,7 +34,7 @@ You are responsible for the routing, the monitoring level and the hardware. See 
 
 | Requirement | Value |
 |---|---|
-| Host | REAPER 7.6 or newer (tested on 7.83, 7.84, 7.85 and 7.86), macOS, Apple silicon (arm64) |
+| Host | REAPER 7.6 or newer (tested on 7.83, 7.84, 7.85 and 7.86), macOS 13 or newer, Apple silicon or Intel (universal binary; the Intel part is tested under Rosetta only, not yet on an Intel Mac) |
 | Plug-in format | VST3 only |
 | Sample rate | 44.1, 48, 88.2, 96 or 192 kHz (macOS: hardware-validated on the Apollo at all five; change the rate only while stopped) |
 | Audio device | one specific CoreAudio device selected in REAPER, not the system default |
@@ -43,7 +43,7 @@ You are responsible for the routing, the monitoring level and the hardware. See 
 
 **Install from the DMG**
 
-1. Open the DMG and double-click "Install NovaInsert 1.5.1.pkg".
+1. Download `NovaInsert-1.5.1-macOS-universal.dmg` (Apple silicon and Intel; `NovaInsert-1.5.1-macOS-arm64.dmg` is the earlier Apple-silicon-only build of the same version). Open the DMG and double-click "Install NovaInsert 1.5.1.pkg".
 2. Read and accept the license agreement, then let the installer copy the plug-in to `/Library/Audio/Plug-Ins/VST3`.
 3. The package is signed with an Apple Developer ID and notarized by Apple, so macOS opens it directly without a security prompt.
 4. In REAPER open Options, Preferences, Plug-ins, VST and press "Re-scan". Add "VST3: NovaInsert" to a track.
@@ -421,7 +421,7 @@ The snapshot means a later edit of the library cannot change how an old project 
 
 ## 19. Limitations of version 1.5.1
 
-- 44.1, 48, 88.2, 96 or 192 kHz (hardware-validated on the Apollo at all five; change the rate only with the transport stopped, every loop then re-measures on its own), REAPER 7.6 or newer (tested on 7.83, 7.84, 7.85 and 7.86), macOS Apple silicon, VST3 only.
+- 44.1, 48, 88.2, 96 or 192 kHz (hardware-validated on the Apollo at all five; change the rate only with the transport stopped, every loop then re-measures on its own), REAPER 7.6 or newer (tested on 7.83, 7.84, 7.85 and 7.86), macOS on Apple silicon or Intel (Intel tested under Rosetta only), VST3 only.
 - Presets are stored by position: deleting one shifts the later ones in projects that have not been reopened since (chapter 4).
 - The first "loop length" samples of each play or render pass have no hardware return (chapter 13).
 - Effect mode alignment is driver-reported, not sample-measured.
