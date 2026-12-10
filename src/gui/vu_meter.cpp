@@ -116,22 +116,25 @@ void VuMeter::resized()
 
 void VuMeter::paint (juce::Graphics& g)
 {
-    // metallic bezel
-    auto r = getLocalBounds().toFloat();
-    const float s = r.getWidth() / (kFaceW + 2 * kBezel);
-    juce::Path p;
-    p.addRoundedRectangle (r, 7.0f * s);
-    juce::DropShadow (juce::Colours::black.withAlpha (0.8f), (int) (6 * s), { 0, (int) (3 * s) }).drawForPath (g, p);
-    ColourGradient bz (Colour (sk().bezel[0]), r.getX(), r.getY(), Colour (sk().bezel[4]), r.getRight(), r.getBottom(), false);
-    bz.addColour (0.18, Colour (sk().bezel[1]));
-    bz.addColour (0.50, Colour (sk().bezel[2]));
-    bz.addColour (0.85, Colour (sk().bezel[3]));
-    g.setGradientFill (bz);
-    g.fillPath (p);
-    g.setColour (Colour (sk().bezelHi));
-    g.drawLine (r.getX() + 6 * s, r.getY() + 0.6f, r.getRight() - 6 * s, r.getY() + 0.6f, 1.0f);
-    g.setColour (Colour (sk().bezelLo));
-    g.drawLine (r.getX() + 6 * s, r.getBottom() - 0.6f, r.getRight() - 6 * s, r.getBottom() - 0.6f, 1.0f);
+    // cached: the bezel's DropShadow costs ~3 ms at 2x per repaint; key = skin
+    bezel_.draw (*this, g, (int) currentSkin(), [this] (juce::Graphics& bg) {
+        // metallic bezel
+        auto r = getLocalBounds().toFloat();
+        const float s = r.getWidth() / (kFaceW + 2 * kBezel);
+        juce::Path p;
+        p.addRoundedRectangle (r, 7.0f * s);
+        juce::DropShadow (juce::Colours::black.withAlpha (0.8f), (int) (6 * s), { 0, (int) (3 * s) }).drawForPath (bg, p);
+        ColourGradient bz (Colour (sk().bezel[0]), r.getX(), r.getY(), Colour (sk().bezel[4]), r.getRight(), r.getBottom(), false);
+        bz.addColour (0.18, Colour (sk().bezel[1]));
+        bz.addColour (0.50, Colour (sk().bezel[2]));
+        bz.addColour (0.85, Colour (sk().bezel[3]));
+        bg.setGradientFill (bz);
+        bg.fillPath (p);
+        bg.setColour (Colour (sk().bezelHi));
+        bg.drawLine (r.getX() + 6 * s, r.getY() + 0.6f, r.getRight() - 6 * s, r.getY() + 0.6f, 1.0f);
+        bg.setColour (Colour (sk().bezelLo));
+        bg.drawLine (r.getX() + 6 * s, r.getBottom() - 0.6f, r.getRight() - 6 * s, r.getBottom() - 0.6f, 1.0f);
+    });
 }
 
 void VuMeter::Face::paint (juce::Graphics& g)

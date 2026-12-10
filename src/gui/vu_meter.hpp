@@ -7,6 +7,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
+#include "gui/controls.hpp"
 #include "gui/vu_needle.hpp"
 
 namespace ni::gui
@@ -34,6 +35,7 @@ private:
     struct Needles final : juce::Component { VuMeter* m = nullptr; void paint (juce::Graphics&) override; };
     struct Glass final : juce::Component { VuMeter* m = nullptr; void paint (juce::Graphics&) override; };
 
+    CachedLayer bezel_;   // bezel + its shadow (paint)
     Face face_;
     Needles needleLayer_;
     Glass glass_;

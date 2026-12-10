@@ -96,12 +96,13 @@ private:
     juce::String readout (const Reading&, bool send) const;
 
     NovaLookAndFeel lnf_;
+    CachedLayer background_;   // fill, housing, divider, strips (paint)
     VuMeter sendVu_, returnVu_;
     LevelBars bars_;
     Led sendPeak_, returnClip_;
     StatusLamp lamp_;
     ViewInputs in_;
-    juce::String paintKey_;   // the last painted text inputs (update() repaints only when they change)
+    juce::String statusKey_, footerKey_, sendTrimKey_, returnTrimKey_, linkKey_;   // the last painted text inputs, one per rectangle (update() repaints only the one that changed)
     ViewModel vm_;
     Reading send_ {}, ret_ {};
     juce::String sendReadout_, returnReadout_, footer_;

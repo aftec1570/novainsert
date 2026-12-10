@@ -14,7 +14,7 @@
 # What runs: the F0 spike runners (tests/f0/run_f0{1,2,4,3,6}.py; spike bundles from NI_SPIKE_VST3_DIR or a -DNI_BUILD_SPIKES=ON
 # build), S1 bridge (tests/f3/run_f3_1.py), the F4 GUI subset (gui_cal, gui_levels) and the current product gates, the loop-bench
 # runner tests/f3/apollo/run_apollo.py (S4 --measure, S5 --pdc, S11 --faults) on the JACK device profile (bench_profile.py).
-# Not here: F0.5 (a CoreAudio/BlackHole loop fixture; the JACK loop is measured by F0.2 hw_loop_lag and S4), F3 S2/S3
+# Not here: F0.5 (a CoreAudio virtual loop fixture, historic; the JACK loop is measured by F0.2 hw_loop_lag and S4), F3 S2/S3
 # (run_f3_2.py / run_f3_3.py predate measurement: their gates expect Queued and a configured 2B loop), S6 --render beyond the render-dialog subset (its
 # other desktop actions are AppleScript), the HID/screenshot F4 GUI checks (cg_input.swift, osascript, screencapture: macOS-only).
 set -uo pipefail

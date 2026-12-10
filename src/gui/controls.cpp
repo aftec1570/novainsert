@@ -1,6 +1,10 @@
 #include "gui/controls.hpp"
 #include "gui/view_model.hpp"
+#include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <numeric>
 
 namespace ni::gui
@@ -59,6 +63,73 @@ void insetShadow (juce::Graphics& g, Rectangle<float> r, float corner, float alp
     g.setGradientFill (top);
     g.fillRoundedRectangle (r.withHeight (5.0f), corner);
 }
+
+// DropShadow::drawForPath re-renders the path and box-blurs it on every call (~45 % of the paint cost with the editor open). The blurred
+// mask depends only on the shape, offset and radius, and JUCE makes it at logical (not physical) resolution, so the same image is
+// valid at every zoom and display scale: keep it, and draw it the way JUCE does (setColour + drawImageAt, alpha-mask mode).
+// Built unclipped (JUCE crops to the clip + radius, which only changes pixels outside the clip). Bounded LRU, message thread.
+class ShadowCache final : public juce::DeletedAtShutdown
+{
+public:
+    using Key = std::array<std::uint32_t, 9>;
+    struct Entry { Key key; juce::Image image; juce::Point<int> origin; };
+
+    static ShadowCache& get()
+    {
+        static ShadowCache* inst = nullptr;
+        if (inst == nullptr) inst = new ShadowCache (&inst);
+        return *inst;
+    }
+
+    // corner < 0: ellipse in r, else rounded rectangle
+    void draw (juce::Graphics& g, const juce::DropShadow& sh, Rectangle<float> r, float corner)
+    {
+        const Key key { std::bit_cast<std::uint32_t> (r.getX()), std::bit_cast<std::uint32_t> (r.getY()), std::bit_cast<std::uint32_t> (r.getWidth()),
+                        std::bit_cast<std::uint32_t> (r.getHeight()), std::bit_cast<std::uint32_t> (corner), (std::uint32_t) sh.radius,
+                        (std::uint32_t) sh.offset.x, (std::uint32_t) sh.offset.y, 0u };
+        auto it = std::find_if (entries_.begin(), entries_.end(), [&] (const Entry& e) { return e.key == key; });
+        if (it == entries_.end())
+        {
+            if (entries_.size() >= kMax) entries_.erase (entries_.begin());   // least recently used is at the front
+            entries_.push_back (render (g, sh, r, corner, key));
+        }
+        else if (it + 1 != entries_.end())
+            std::rotate (it, it + 1, entries_.end());
+        const Entry& e = entries_.back();
+        if (! e.image.isValid()) return;
+        g.setColour (sh.colour);
+        g.drawImageAt (e.image, e.origin.x, e.origin.y, true);
+    }
+
+private:
+    static constexpr size_t kMax = 96;
+    explicit ShadowCache (ShadowCache** self) : self_ (self) {}
+    ~ShadowCache() override { *self_ = nullptr; }
+
+    static Entry render (juce::Graphics& g, const juce::DropShadow& sh, Rectangle<float> r, float corner, const Key& key)
+    {
+        juce::Path path;
+        if (corner < 0.0f) path.addEllipse (r); else path.addRoundedRectangle (r, corner);
+        const auto area = (path.getBounds().getSmallestIntegerContainer() + sh.offset).expanded (sh.radius + 1);
+        Entry e { key, {}, area.getPosition() };
+        if (area.getWidth() <= 2 || area.getHeight() <= 2) return e;
+        const auto tempImageType = g.getInternalContext().getPreferredImageTypeForTemporaryImages();
+        e.image = juce::Image (juce::Image::SingleChannel, area.getWidth(), area.getHeight(), true, *tempImageType);
+        e.image.setBackupEnabled (false);
+        {
+            juce::Graphics g2 (e.image);
+            g2.setColour (juce::Colours::white);
+            g2.fillPath (path, juce::AffineTransform::translation ((float) (sh.offset.x - area.getX()), (float) (sh.offset.y - area.getY())));
+        }
+        e.image.getPixelData()->applySingleChannelBoxBlurEffect (sh.radius);
+        return e;
+    }
+
+    ShadowCache** self_;
+    std::vector<Entry> entries_;
+};
+
+void cachedShadow (juce::Graphics& g, const juce::DropShadow& sh, Rectangle<float> r, float corner) { ShadowCache::get().draw (g, sh, r, corner); }
 } // namespace
 
 void drawHousing (juce::Graphics& g, Rectangle<float> r)
@@ -146,9 +217,8 @@ void NovaLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, 
     }
 
     // drop shadow + knurled skirt (alternating light/dark wedges read as machined metal)
-    juce::Path disc;
-    disc.addEllipse (c.x - rKnob, c.y - rKnob, 2 * rKnob, 2 * rKnob);
-    juce::DropShadow (juce::Colours::black.withAlpha (0.85f), (int) (size * 0.14f), { 0, (int) (size * 0.07f) }).drawForPath (g, disc);
+    cachedShadow (g, juce::DropShadow (juce::Colours::black.withAlpha (0.85f), (int) (size * 0.14f), { 0, (int) (size * 0.07f) }),
+                  { c.x - rKnob, c.y - rKnob, 2 * rKnob, 2 * rKnob }, -1.0f);
     constexpr int kWedges = 96;
     for (int i = 0; i < kWedges; ++i)
     {
@@ -194,9 +264,9 @@ void NovaLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, 
     {
         const float d = std::min (r.getWidth(), r.getHeight()) - 10.0f;
         auto c = r.withSizeKeepingCentre (d, d).translated (0.0f, -2.0f);
+        cachedShadow (g, juce::DropShadow (juce::Colours::black.withAlpha (0.8f), 8, { 0, 5 }), c, -1.0f);
         juce::Path p;
         p.addEllipse (c);
-        juce::DropShadow (juce::Colours::black.withAlpha (0.8f), 8, { 0, 5 }).drawForPath (g, p);
         ColourGradient body (Colour (sk().linkHi), c.getX() + d * 0.4f, c.getY() + d * 0.3f, Colour (sk().linkLo), c.getRight(), c.getBottom(), true);
         g.setGradientFill (body);
         g.fillPath (p);
@@ -230,7 +300,7 @@ void NovaLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, 
     auto face = r.withTrimmedBottom (4.0f).translated (0.0f, pressed ? 2.0f : 0.0f);
     juce::Path fp;
     fp.addRoundedRectangle (face, 5.0f);
-    juce::DropShadow (juce::Colours::black.withAlpha (0.6f), 8, { 0, (int) drop + 2 }).drawForPath (g, fp);
+    cachedShadow (g, juce::DropShadow (juce::Colours::black.withAlpha (0.6f), 8, { 0, (int) drop + 2 }), face, 5.0f);
     g.setColour ((red ? Colour (sk().calBase) : Colour (sk().hwBase)).withMultipliedAlpha (alpha));
     g.fillRoundedRectangle (face.translated (0.0f, drop), 5.0f);
     const Colour top = red ? Colour (sk().calTop) : Colour (sk().hwTop), bot = red ? Colour (sk().calBot) : Colour (sk().hwBot);
@@ -317,7 +387,7 @@ void Segment::paint (juce::Graphics& g)
     auto r = getLocalBounds().toFloat();
     juce::Path outline;
     outline.addRoundedRectangle (r, 5.0f);
-    juce::DropShadow (juce::Colours::black.withAlpha (0.6f), 4, { 0, 2 }).drawForPath (g, outline);
+    cachedShadow (g, juce::DropShadow (juce::Colours::black.withAlpha (0.6f), 4, { 0, 2 }), r, 5.0f);
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (outline);
     const int n = items_.size();

@@ -10,7 +10,26 @@ h1{font-size:28px;letter-spacing:.02em;margin:0 0 12px} h2{font-size:19px;margin
 a{color:var(--accent)} code{font:14px ui-monospace,Menlo,monospace} li{margin:6px 0} p:first-of-type{color:var(--dim)}
 </style></head><body><main>
 <h1>NovaInsert – version history</h1>
-<p>Latest version: <strong>1.5.1</strong> · <a href="https://github.com/aftec1570/novainsert/releases/latest">Download the latest release (macOS DMG, Windows zip, Linux tar.gz)</a> · <a href="https://github.com/aftec1570/novainsert/releases">All releases</a> · <a href="https://github.com/aftec1570/novainsert/blob/main/BUGS.md">Bug and fix ledger</a></p>
+<p>Latest version: <strong>1.5.2</strong> · <a href="https://github.com/aftec1570/novainsert/releases/latest">Download the latest release (macOS DMG, Windows zip, Linux tar.gz)</a> · <a href="https://github.com/aftec1570/novainsert/releases">All releases</a> · <a href="https://github.com/aftec1570/novainsert/blob/main/BUGS.md">Bug and fix ledger</a></p>
+<h2>1.5.2 – 2026-12-10</h2>
+<p>Performance release for macOS, Windows and Linux (editor CPU). Projects, presets, calibrations and settings load unchanged.</p>
+<ul>
+<li><strong>Fixed:</strong> the editor used a lot of CPU and could make a whole system lag, reported on a real Intel Mac. The static parts of the editor (housing, strips, VU meter bezels) are now drawn once and reused, the soft shadows under the controls are cached, and the 8 Hz status update repaints only the small text area that changed instead of the whole panel. The look is unchanged (at most one level per colour channel apart at 1x, 2x and 3x).</li>
+<li><strong>Measured:</strong> on an Apple silicon MacBook (M3 Max) with an Apollo, REAPER 7.86, buffer 128, display 1x: REAPER CPU with the editor open went from 46.4-47.5 % (1.5.1) to 30.3-30.8 % (1.5.2); with the editor closed it is unchanged at about 22.5 %, so the cost of the editor itself dropped from about 25 to about 8 points. A full offscreen paint of the editor at 2x went from 178 ms to about 4 ms per frame (Apple silicon).</li>
+<li><strong>macOS:</strong> the DMG is universal (Apple silicon and Intel); the separate Apple-silicon-only DMG is no longer built. The Intel part passes the full unit suite under Rosetta; it has not yet run on a real Intel Mac, and the CPU gain was measured on Apple silicon only. Retina displays were not measured either.</li>
+<li><strong>Windows and Linux:</strong> they get the same editor code (the only macOS-specific part, a CoreGraphics setting, was removed). The change was not run live on Windows or Linux for this release; the unit suite and the CI build cover them.</li>
+<li>No audio or engine change. Projects, presets, calibrations and settings load unchanged.</li>
+<li>Validation: the full unit suite (453 tests) on macOS in debug, release, ASan and TSan builds, and on Windows and Linux in the CI jobs, with pluginval there; the macOS binary is universal (arm64 and x86_64).</li>
+<li>macOS live test on an Apple silicon MacBook with a Universal Audio Apollo (SSL EQ loop, REAPER 7.86, buffer 128, 48 kHz): plug-in load, 20 instances and unload; the render gates (first render, render dialog closed, render from the dialog) all PASS. The Apollo loop is not exactly unity gain (it loses about 0.7 dB), so the checks that assume unity loop gain (RETURN CAL result and the level checks) report that 0.7 dB as a constant offset; the trims, meters and LINK behave as before.</li>
+<li>Not run for 1.5.2: a real Intel Mac, a Retina display, the Windows and Linux editors live (they share the code, only the CPU gain is not measured there).</li>
+</ul>
+<p>SHA-256:</p>
+<ul>
+<li><code>NovaInsert-1.5.2-macOS-universal.dmg</code>: <code>c0be035004ed020e23688fdbb9d2093fbc4ad030a933ef44746fe19a7f31db30</code></li>
+<li><code>NovaInsert-1.5.2-Windows-x64.zip</code>: <code>f5ba0f8694915f93e8a4673c46c18397dafc37bdd57f2deaedfa52480df55f26</code></li>
+<li><code>NovaInsert-1.5.2-Linux-x86_64.tar.gz</code>: <code>8540d8d09fa360297af1476e3ef018faf595f748ab9dcada3968ac77fb6d52b8</code></li>
+<li><code>NovaInsert-1.5.2-User-Manual.pdf</code>: <code>b8370650a86d29ab6106ba23484330b78cd27f28cc8b782c075bf10ecc0e495b</code></li>
+</ul>
 <h2>1.5.1 – 2026-12-04</h2>
 <p>Bug-fix and small feature release for macOS, Windows and Linux. Projects, presets, calibrations and settings load unchanged.</p>
 <ul>

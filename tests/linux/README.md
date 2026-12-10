@@ -44,7 +44,7 @@ so tier B starts `jackd -L 63 -d dummy -r 48000 -p $NI_BS -C 0 -P 0` (default 25
 64) and REAPER in JACK mode. With no system ports, `loopback:playback_<n>` / `loopback:capture_<n>` are the only physical
 ports, and REAPER's own JACK auto-connect (`jack_options=0`, its default; 2 turns it off) wires `REAPER:out<n> ->
 loopback:playback_<n>` and `loopback:capture_<n> -> REAPER:in<n>`. `REAPER:in64` has no partner (the no-return
-fixture). The loop is **1 block** (BlackHole on macOS: 2 blocks); F0.2 measures it (`hw_loop_lag`) and its lag
+fixture). The loop is **1 block** (the Apollo's analog loops on macOS: 2 blocks + a measured extra); F0.2 measures it (`hw_loop_lag`) and its lag
 invariant uses the measured value.
 
 Why not an external connector: REAPER re-registers its JACK client around every online render, which drops every
@@ -59,7 +59,7 @@ late). REAPER's auto-connect runs inside its device open, before audio starts: e
 - `NI_JACKD_OPTS=-S` (synchronous mode) and the RT flags (`SYS_NICE`, `rtprio`, `memlock`) keep the dummy graph stable.
 - The JACK dummy period is a VM timer (jackd logs `XRun = 5..13 usec` late wake-ups nearly every cycle): F0.2 late cycles
   and F0.6 xrun-timestamp changes are notes on JACK, failures on real devices; sample integrity stays gated by the renders.
-- Not on Linux: F0.5 (CoreAudio/BlackHole loop fixture), S6 render agent (AppleScript), the HID/screenshot F4 GUI
+- Not on Linux: F0.5 (CoreAudio virtual loop fixture, historic), S6 render agent (AppleScript), the HID/screenshot F4 GUI
   checks (gui_devices, gui_bugfix, gui_bars, gui_skin, gui_resize). The Lua-driven GUI checks gui_cal and gui_levels run.
 - Measured loop lag on Linux is a property of the JACK graph, not a hardware fact.
 

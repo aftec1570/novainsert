@@ -21,6 +21,17 @@ const Rectangle<int> kText { kX0 + 4, 484, kInnerW - 8, 46 };
 constexpr int kPresetW = 130, kSetupW = 136;   // SETUP and RE-CALIBRATION share one column (user 2026-11-06)
 constexpr int kSetupH = 28;   // PRESET SETUP closes the selector row; SETUP opens the status row below it (left)
 
+// text rectangles of paint(): update() invalidates exactly these when the text they hold changes, never the whole panel
+// (a full repaint 8x/s redrew every child control with its shadows; the profile showed it as ~13 points of host CPU)
+const Rectangle<int> kSendReadoutR { kStripL.getX() + 140, kStripY + 64, 150, 16 }, kReturnReadoutR { kStripR.getX() + 6, kStripY + 64, 164, 16 };
+const Rectangle<int> kSendTrimR { kStripL.getX() + 15, kStripY + 106, 120, 16 }, kReturnTrimR { kStripR.getX() + 163, kStripY + 106, 120, 16 };
+const Rectangle<int> kLinkR { kStripL.getRight() + 18, kStripY + 96, kLinkW, 12 };
+const Rectangle<int> kFooterR = kText.withTrimmedTop (32);
+Rectangle<int> sendCapR (int selX) { return { selX - 58, kBottom.getY(), 54, kBottom.getHeight() }; }
+Rectangle<int> returnCapR (int selX) { return { selX - 62, kBottom.getY(), 58, kBottom.getHeight() }; }
+// glyphs of the 13 pt / 12 pt faces and the 0.2 tracking may touch the pixel past their rectangle
+Rectangle<int> pad (Rectangle<int> r) { return r.expanded (2, 1); }
+
 juce::String trimText (double v) { return juce::String (ViewModel::signedText ((float) v, 1)) + " dB"; }
 
 void setupKnob (juce::Slider& s)
@@ -58,9 +69,10 @@ MainPanel::MainPanel()
     for (auto* k : { &sendTrim, &returnTrim })
     {
         setupKnob (*k);
-        k->onValueChange = [this] { repaint (kStripL.getUnion (kStripR)); };
         addAndMakeVisible (k);
     }
+    sendTrim.onValueChange = [this] { repaint (pad (kSendTrimR)); };   // the value text only; the knob repaints itself
+    returnTrim.onValueChange = [this] { repaint (pad (kReturnTrimR)); };
     sendTrim.onUser = [this] (double v) { return linkedUserValue (sendTrim, returnTrim, v); };
     returnTrim.onUser = [this] (double v) { return linkedUserValue (returnTrim, sendTrim, v); };
     sendTrim.onLimit = [this] (double v) { return (double) ni::engine::cal::linkLimit ((float) v, (float) sendTrim.getValue(), (float) returnTrim.getValue(), link.getToggleState(), -24.0f, 12.0f); };
@@ -272,7 +284,7 @@ void MainPanel::update (const ViewInputs& source, int selectedDevice, const std:
     {
         sendSel.setVisible (in.recSendStereo);
         returnSel.setVisible (in.recReturnStereo);
-        repaint();   // the SEND / RETURN captions follow
+        repaint (pad (sendCapR (sendSel.getX())).getUnion (pad (returnCapR (returnSel.getX()))));   // the SEND / RETURN captions follow
     }
 
     sendCal.setToggleState (in.calStatus == 1, juce::dontSendNotification);
@@ -289,14 +301,21 @@ void MainPanel::update (const ViewInputs& source, int selectedDevice, const std:
     setup.setValues (in, sizePercent_);
     devices.setInputs (in, selectedDevice);
 
-    sendReadout_ = readout (send_, true);
-    returnReadout_ = readout (ret_, false);
-    // paint() draws the housing, strips and status text from these inputs only: repaint on a change, not on every 8 Hz tick
-    const juce::String key = sendReadout_ + "|" + returnReadout_ + "|" + footer_ + "|" + juce::String (vm_.calText) + "|"
-                             + juce::String (vm_.failureReason) + "|" + juce::String (vm_.noteText) + "|" + juce::String (vm_.progressText) + "|"
-                             + juce::String (vm_.showLeadInHint ? 1 : 0) + juce::String (vm_.calError ? 1 : 0) + juce::String (link.getToggleState() ? 1 : 0) + "|"
-                             + juce::String (vm_.polarityFlag ? 1 : 0) + juce::String (in.polarityInverted ? 1 : 0) + "|" + juce::String (vm_.warnings.size()) + (vm_.warnings.empty() ? juce::String() : juce::String (vm_.warnings.front()));
-    if (key != paintKey_) { paintKey_ = key; repaint(); }
+    // paint() draws its texts from these inputs only; each group repaints just its own rectangle, and only when its text changed
+    // (not on every 8 Hz tick, and never the whole panel: that redraws every child control)
+    auto changed = [] (juce::String& old, const juce::String& now) { if (old == now) return false; old = now; return true; };
+    auto sr = readout (send_, true), rr = readout (ret_, false);
+    if (sr != sendReadout_) { sendReadout_ = std::move (sr); repaint (pad (kSendReadoutR)); }
+    if (rr != returnReadout_) { returnReadout_ = std::move (rr); repaint (pad (kReturnReadoutR)); }
+    if (changed (sendTrimKey_, trimText (sendTrim.getValue()))) repaint (pad (kSendTrimR));   // automation moves the knob without onValueChange
+    if (changed (returnTrimKey_, trimText (returnTrim.getValue()))) repaint (pad (kReturnTrimR));
+    if (changed (linkKey_, link.getToggleState() ? "1" : "0")) repaint (pad (kLinkR));
+    if (changed (footerKey_, footer_)) repaint (pad (kFooterR));
+    juce::String status = juce::String (vm_.calText) + "|" + juce::String (vm_.failureReason) + "|" + juce::String (vm_.noteText) + "|" + juce::String (vm_.progressText) + "|"
+                          + juce::String (vm_.showLeadInHint ? 1 : 0) + juce::String (vm_.calError ? 1 : 0) + "|"
+                          + juce::String (vm_.polarityFlag ? 1 : 0) + juce::String (in.polarityInverted ? 1 : 0) + "|" + juce::String (vm_.showReapplyAnticipative ? 1 : 0);   // the status row's button decides the text width
+    for (const auto& w : vm_.warnings) status += "|" + juce::String (w);
+    if (changed (statusKey_, status)) repaint (pad (kText.withLeft (setupButton.getRight())));   // the status lines; the footer has its own rectangle
 }
 
 void MainPanel::setMeters (const Reading& send, const Reading& ret)
@@ -324,11 +343,15 @@ void MainPanel::settleNeedles()
 
 void MainPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (sk().panelBg));
-    drawHousing (g, kHousing.toFloat());
-    if (! bars_.isVisible() || bars_.style() == MeterView::Twin) drawDivider (g, Rectangle<float> ((float) (kX0 + kMeterW + kGap), (float) kMeterY, (float) kDividerW, (float) kMeterH));
-    drawStrip (g, kStripL.toFloat());
-    drawStrip (g, kStripR.toFloat());
+    // cached: drawHousing costs ~12 ms at 2x (radius-30 DropShadow + ~900 hatch lines); key = skin + divider drawn-or-not
+    const bool divider = ! bars_.isVisible() || bars_.style() == MeterView::Twin;
+    background_.draw (*this, g, (int) currentSkin() * 2 + (divider ? 1 : 0), [&] (juce::Graphics& bg) {
+        bg.fillAll (juce::Colour (sk().panelBg));
+        drawHousing (bg, kHousing.toFloat());
+        if (divider) drawDivider (bg, Rectangle<float> ((float) (kX0 + kMeterW + kGap), (float) kMeterY, (float) kDividerW, (float) kMeterH));
+        drawStrip (bg, kStripL.toFloat());
+        drawStrip (bg, kStripR.toFloat());
+    });
 
     auto text = [&] (const juce::String& s, Rectangle<int> r, juce::Font f, juce::Colour c, juce::Justification j = juce::Justification::centred) {
         g.setFont (f);
@@ -339,22 +362,22 @@ void MainPanel::paint (juce::Graphics& g)
     const int y0 = kStripY;
     // SEND strip
     text ("SEND TRIM", { kStripL.getX() + 15, y0 + 92, 120, 12 }, lbl, ink::label);
-    text (trimText (sendTrim.getValue()), { kStripL.getX() + 15, y0 + 106, 120, 16 }, val, ink::cream);
-    text (sendReadout_, { kStripL.getX() + 140, y0 + 64, 150, 16 }, val, ink::cream);
+    text (trimText (sendTrim.getValue()), kSendTrimR, val, ink::cream);
+    text (sendReadout_, kSendReadoutR, val, ink::cream);
     text ("PEAK", { kStripL.getX() + 210 - 30, y0 + 92, 46, 16 }, lbl, ink::label, juce::Justification::centredRight);
     // RETURN strip
-    text (returnReadout_, { kStripR.getX() + 6, y0 + 64, 164, 16 }, val, ink::cream);
+    text (returnReadout_, kReturnReadoutR, val, ink::cream);
     text ("CLIP", { kStripR.getX() + 88 - 30, y0 + 92, 44, 16 }, lbl, ink::label, juce::Justification::centredRight);
     text ("RETURN TRIM", { kStripR.getX() + 163, y0 + 92, 120, 12 }, lbl, ink::label);
-    text (trimText (returnTrim.getValue()), { kStripR.getX() + 163, y0 + 106, 120, 16 }, val, ink::cream);
+    text (trimText (returnTrim.getValue()), kReturnTrimR, val, ink::cream);
     // LINK
-    text ("LINK", { kStripL.getRight() + 18, y0 + 96, kLinkW, 12 }, lbl, link.getToggleState() ? ink::amber : ink::label);
+    text ("LINK", kLinkR, lbl, link.getToggleState() ? ink::amber : ink::label);
 
     // bottom row captions
     const auto cap = uiFont (10.0f, true, 0.1f);
     text ("MODE", { kBottom.getX(), kBottom.getY(), 42, kBottom.getHeight() }, cap, ink::label, juce::Justification::centredLeft);
-    if (sendSel.isVisible()) text ("SEND", { sendSel.getX() - 58, kBottom.getY(), 54, kBottom.getHeight() }, cap, ink::label, juce::Justification::centredRight);
-    if (returnSel.isVisible()) text ("RETURN", { returnSel.getX() - 62, kBottom.getY(), 58, kBottom.getHeight() }, cap, ink::label, juce::Justification::centredRight);
+    if (sendSel.isVisible()) text ("SEND", sendCapR (sendSel.getX()), cap, ink::label, juce::Justification::centredRight);
+    if (returnSel.isVisible()) text ("RETURN", returnCapR (returnSel.getX()), cap, ink::label, juce::Justification::centredRight);
 
     // status lines: progress (why the track is silent) first, then CAL, failure, warnings, neutral notes, hint
     std::vector<std::pair<juce::String, juce::Colour>> lines;
@@ -375,10 +398,10 @@ void MainPanel::paint (juce::Graphics& g)
         text (lines[i].first, area.removeFromTop (15).withWidth (textW), uiFont (12.0f, i == 0 && (! vm_.progressText.empty() || ! vm_.calText.empty())), lines[i].second,
               juce::Justification::centredLeft);
     if (ni::engine::kIsPreRelease)   // a beta reads as one at a glance (user 2026-11-15)
-        text (juce::String (juce::CharPointer_UTF8 ("BETA BUILD \xe2\x80\x93 not a production release  \xc2\xb7  ")) + footer_, kText.withTrimmedTop (32), uiFont (11.5f, true), ink::warn,
+        text (juce::String (juce::CharPointer_UTF8 ("BETA BUILD \xe2\x80\x93 not a production release  \xc2\xb7  ")) + footer_, kFooterR, uiFont (11.5f, true), ink::warn,
               juce::Justification::bottomRight);
     else
-        text (footer_, kText.withTrimmedTop (32), uiFont (10.5f), ink::dim.withAlpha (0.8f), juce::Justification::bottomRight);
+        text (footer_, kFooterR, uiFont (10.5f), ink::dim.withAlpha (0.8f), juce::Justification::bottomRight);
 }
 
 double MainPanel::linkedUserValue (TrimKnob& self, TrimKnob& other, double attempted)
