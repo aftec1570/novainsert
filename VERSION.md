@@ -1,7 +1,24 @@
 # NovaInsert – version history
 
-Latest version: **1.5.2** · [Download the latest release (macOS DMG, Windows zip, Linux tar.gz)](https://github.com/aftec1570/novainsert/releases/latest) ·
+Latest version: **1.5.3** · [Download the latest release (macOS DMG, Windows zip, Linux tar.gz)](https://github.com/aftec1570/novainsert/releases/latest) ·
 [All releases](https://github.com/aftec1570/novainsert/releases) · [Bug and fix ledger](BUGS.md)
+
+## 1.5.3 – 2026-12-11
+
+Bug-fix release for macOS, Windows and Linux (latency measurement at large buffers). Projects, presets, calibrations and settings load unchanged.
+
+- **Fixed:** measuring a loop failed with "No signal returned from the hardware" at buffer sizes above 512, reported on Windows 11 with an RME Digiface (BUGS #15). The first device block of the capture is silent by design, and at buffers of 1024 and above the measurer took its noise floor from inside that silence, so the arrival threshold fell to its floor and noise on the return was taken for the click. The noise floor and the arrival search now start after the first device block. Any interface can be affected at large buffers, most visibly one with some noise on its inputs.
+- No other audio or engine change. Projects, presets, calibrations and settings load unchanged.
+- Validation: the full unit suite (455 tests, two new ones for this bug: buffers 64 to 2048 with noise on the return) on macOS in debug, release, ASan and TSan builds, and on Windows and Linux in the CI jobs, with pluginval there; the macOS binary is universal (arm64 and x86_64).
+- Windows live test on an RME Babyface Pro (native ASIO, analog cable loops): latency measurement at buffer sizes 64, 128, 256, 512, 1024 and 2048, mono and stereo, 18 of 18 PASS (loop latency exactly 2B+56 at every size), and buffer size changes 512 to 1024 to 2048 to 512 with REAPER running re-measure and lock each time. The Babyface's cable loops are clean, so the noisy-return case itself is proven by the unit tests.
+- macOS live test on an Apple silicon MacBook with a Universal Audio Apollo (SSL EQ loop, REAPER 7.86, 48 kHz): latency measurement through the side selectors at buffer 128 and 1024, 6 of 6 PASS; plug-in load, 20 instances and unload at buffer 128 PASS. Of the render gates at buffer 128, first render and render with the dialog closed pass; render from the dialog failed once by a one-sample correlation lag on the Pultec loop. That analog loop's measured delay moves between 599 and 601 samples from run to run today, and an alternating A/B of 1.5.2 and 1.5.3 measured it the same way (600 to 601 for both), so this is the unit's drift and not this change; the SSL EQ channels of the 1.5.2 and 1.5.3 renders are bit-identical.
+- Not run for 1.5.3: an RME Digiface (the reporter's interface), a real Intel Mac.
+
+SHA-256:
+- `NovaInsert-1.5.3-macOS-universal.dmg`: `c25263619ebe5bf3500128b3f836df86ac67de60a4004301703bfa1487380df0`
+- `NovaInsert-1.5.3-Windows-x64.zip`: `22e1bc64b5313f8e89ff69d107d27d6a4404115d417fd55db207aa215b28d9da`
+- `NovaInsert-1.5.3-Linux-x86_64.tar.gz`: `96df3f5ffaafda95520c94771cb6cb6f618aaa2a378d109eda644d7b86fa23fb`
+- `NovaInsert-1.5.3-User-Manual.pdf`: `dfa0f9a5347eef4e9954f2a940eb497e203b8840d650af416aa93b8f34518317`
 
 ## 1.5.2 – 2026-12-10
 

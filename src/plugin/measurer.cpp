@@ -169,16 +169,22 @@ void Measurer::tick()
 int32_t Measurer::windowEnd(int32_t c) noexcept
 {
     const int32_t pre = probe_.sweepStart();
-    if (c <= pre || ! io_.captureReturn(capL_.data(), stereo_ ? capR_.data() : nullptr, c)) return 0;
+    // The engine zero-fills the capture's first device block (its PRE ran before the probe latched). The noise floor is
+    // taken from the pre-silence length of real return after that block and the arrival is searched from there on: no loop
+    // returns a sample within one block (L >= B). Estimated inside the zero fill (B >= 1024 against the click's 960-sample
+    // pre-silence) the threshold fell to its -60 dBFS floor, and a return's noise peaks closed the window before the click
+    // came back (forum report 2026-12-10, RME Digiface at ASIO buffers above 512: NoReturn, or LowSnr).
+    const int32_t from = std::clamp(hwBlock_, 0, std::max(0, len_ - pre)), quiet = from + pre;
+    if (c <= quiet || ! io_.captureReturn(capL_.data(), stereo_ ? capR_.data() : nullptr, c)) return 0;
     double e = 0.0;
-    for (int32_t i = 0; i < pre; ++i)
+    for (int32_t i = from; i < quiet; ++i)
     {
         e += static_cast<double>(capL_[static_cast<size_t>(i)]) * capL_[static_cast<size_t>(i)];
         if (stereo_) e += static_cast<double>(capR_[static_cast<size_t>(i)]) * capR_[static_cast<size_t>(i)];
     }
     const double noise = std::sqrt(e / (stereo_ ? 2.0 * pre : static_cast<double>(pre)));
     const float thr = static_cast<float>(std::max(10.0 * noise, std::pow(10.0, kLockMinReturnDbfs / 20.0)));
-    for (int32_t i = pre; i < c; ++i)
+    for (int32_t i = quiet; i < c; ++i)
         if (std::fabs(capL_[static_cast<size_t>(i)]) >= thr || (stereo_ && std::fabs(capR_[static_cast<size_t>(i)]) >= thr))
         {
             const int32_t end = i + probe_.sweepLength() + kGuardSamples;

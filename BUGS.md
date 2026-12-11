@@ -20,7 +20,8 @@ Latest version: [download](https://github.com/aftec1570/novainsert/releases/late
 | 11 | 2026-11-18 | macOS: the panel of 1.4.1 and 1.4.2 says 1.3.0 | Fixed | 1.4.3 |
 | 12 | 2026-11-18 | With the unit on dBu the RETURN meter follows the return trim, so it is not the hardware level | Changed | 1.4.3 |
 | 13 | 2026-11-20 | "No device" keeps the channel offsets of the previous preset | Fixed | 1.4.4 |
-| 14 | 2026-12-04 | Hardware insert goes silent after undo/redo during playback until play is pressed again or the loop wraps (Windows 11, RME) | Fixed | next release |
+| 14 | 2026-12-04 | Hardware insert goes silent after undo/redo during playback until play is pressed again or the loop wraps (Windows 11, RME) | Fixed | 1.5.1 |
+| 15 | 2026-12-10 | "No signal returned from the hardware" at ASIO buffers above 512 (Windows 11, RME Digiface) | Fixed | 1.5.3 |
 
 ## #1 – Mouse wheel direction on trim knobs is reversed
 
@@ -195,7 +196,7 @@ Latest version: [download](https://github.com/aftec1570/novainsert/releases/late
   or a part of each cycle, while the rest still hits (a hole of a few dozen samples per cycle, heard as crackle; measured
   56 of 256 frames late per cycle, forever). A one-cycle stall is absorbed by the margin. If the host catches up by
   processing the missed blocks, nothing is lost.
-- **Fix (next release):** the hook counts consecutive cycles in which any frame arrived after its slot. After two such
+- **Fix (1.5.1):** the hook counts consecutive cycles in which any frame arrived after its slot. After two such
   cycles in a row it asks the processing thread for a new segment, which re-anchors through the existing path like a loop wrap (one
   block of burst). The diagnostics LOOP line gets a `resync=` counter. Result in the simulation: the output is exact again
   right after the resync, with R samples of silence (the return latency, the same limitation as at a loop wrap) around the
@@ -215,3 +216,19 @@ Latest version: [download](https://github.com/aftec1570/novainsert/releases/late
   new segment, silent for 16.4 s until the stop. The fully-late case above; covered by the fix (re-anchor after two cycles).
   No PDC, device or rate change in the window. An earlier session in the same log on a Fireface (output 29 not on that
   device) correctly stopped at CHANNEL_NOT_DELIVERED (state 7, reason 29): not part of this bug.
+
+## #15 – "No signal returned from the hardware" at ASIO buffers above 512
+
+- **Reported:** 2026-12-10 in the REAPER forum thread (Windows 11, RME Digiface). Measuring failed with "No signal returned
+  from the hardware" at buffers above 512 and worked at 512 and below.
+- **Root cause:** the engine zero-fills the first device block of the capture (its pre-processing ran before the probe
+  latched). The measurer took its noise floor from the click's 960-sample pre-silence at the start of the capture. At
+  buffers of 1024 and above that whole window lay inside the zero fill, so the noise estimate was zero, the arrival
+  threshold dropped to its -60 dBFS floor, and noise on the return closed the window before the click came back
+  (NoReturn on stereo, LowSnr on mono).
+- **Fix (1.5.3):** the noise floor is taken from the pre-silence length of real return after the first device
+  block, and the arrival search starts there. No loop returns a sample within one block, so nothing is skipped.
+- **Verified:** two new unit tests with the real engine, measurer and correlator (loop 2B+56, -70 dBFS RMS noise on the
+  return): before the fix B 1024 stereo fails NoReturn and mono LowSnr, after it buffers 64 to 2048 lock.
+- **Related:** open bug #9 has the same symptom (NoReturn on a TC Konnekt x32); it may share this cause if that report ran
+  at a large buffer. Not confirmed.

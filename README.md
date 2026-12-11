@@ -1,9 +1,9 @@
 # NovaInsert
 
 **A REAPER-only VST3 hardware insert for macOS (universal: Apple silicon and Intel), Windows (x64) and Linux (x86_64) that measures its own latency.**
-Version 1.5.2 · by [Hillside Studios](https://hillsidestudio.io) · free to use, provided as is without any warranty (see [License](#license)).
+Version 1.5.3 · by [Hillside Studios](https://hillsidestudio.io) · free to use, provided as is without any warranty (see [License](#license)).
 
-**[Download NovaInsert 1.5.2](https://github.com/aftec1570/novainsert/releases/latest)**: macOS (signed and notarized DMG) ·
+**[Download NovaInsert 1.5.3](https://github.com/aftec1570/novainsert/releases/latest)**: macOS (signed and notarized DMG) ·
 Windows x64 (zip) · Linux x86_64 (tar.gz, beta) ·
 [User manual](docs/manual/NovaInsert-User-Manual.md) ([PDF](docs/manual/NovaInsert-User-Manual.pdf)) ·
 [Support on Ko-fi](https://ko-fi.com/hillsidestudio)
@@ -71,7 +71,7 @@ On Windows the ASIO driver must be the interface's own: ASIO4ALL and FlexASIO co
 Windows driver (WASAPI, WaveOut, DirectSound, ASIO4ALL, FlexASIO, …) NovaInsert bypasses itself (the track plays dry) and
 shows "Audio driver not supported, NovaInsert is bypassed. Use the interface's own ASIO driver (not ASIO4ALL or FlexASIO)".
 
-**Validation.** macOS is validated on real hardware (a UA Apollo with analog outboard loops). Windows is validated on real hardware with an RME Babyface Pro on its native ASIO driver and analog cable loops (latency measurement at buffer sizes 64 to 512, delay compensation changes, online render, fault handling); other ASIO interfaces and outboard have not been tested yet, and reports are welcome. Linux is functionally
+**Validation.** macOS is validated on real hardware (a UA Apollo with analog outboard loops). Windows is validated on real hardware with an RME Babyface Pro on its native ASIO driver and analog cable loops (latency measurement at buffer sizes 64 to 2048, delay compensation changes, online render, fault handling); other ASIO interfaces and outboard have not been tested yet, and reports are welcome. Linux is functionally
 validated in a virtual environment; hardware timing validation pending (beta). Reports from real ALSA interfaces are welcome.
 
 **JACK and PipeWire on Linux (beta).** NovaInsert also arms on REAPER's JACK driver, which includes PipeWire's JACK layer
@@ -93,17 +93,17 @@ are welcome.
 
 ### macOS
 
-1. Download `NovaInsert-1.5.2-macOS-universal.dmg` from the [release page](https://github.com/aftec1570/novainsert/releases/latest).
-2. Open the DMG and double-click "Install NovaInsert 1.5.2.pkg".
+1. Download `NovaInsert-1.5.3-macOS-universal.dmg` from the [release page](https://github.com/aftec1570/novainsert/releases/latest).
+2. Open the DMG and double-click "Install NovaInsert 1.5.3.pkg".
 3. Read and accept the license agreement; the installer copies the plug-in to `/Library/Audio/Plug-Ins/VST3`.
    The package is signed with an Apple Developer ID and notarized by Apple, so macOS opens it without a security prompt.
 4. In REAPER: Options → Preferences → Plug-ins → VST → "Re-scan". Add "VST3: NovaInsert (Hillside Studios)" to a track.
 
 ### Windows
 
-1. Download `NovaInsert-1.5.2-Windows-x64.zip` and its `.sha256` from the
+1. Download `NovaInsert-1.5.3-Windows-x64.zip` and its `.sha256` from the
    [release page](https://github.com/aftec1570/novainsert/releases/latest); check it in PowerShell with
-   `Get-FileHash NovaInsert-1.5.2-Windows-x64.zip` against the value in the `.sha256` file.
+   `Get-FileHash NovaInsert-1.5.3-Windows-x64.zip` against the value in the `.sha256` file.
 2. Unpack the zip and copy the folder `NovaInsert.vst3` to `C:\Program Files\Common Files\VST3\` (needs administrator rights).
    The zip is not code-signed, so Windows or your browser may warn about an unknown publisher.
 3. In REAPER: select the ASIO driver of your interface (Options → Preferences → Audio → Device), then
@@ -111,9 +111,9 @@ are welcome.
 
 ### Linux (beta)
 
-1. Download `NovaInsert-1.5.2-Linux-x86_64.tar.gz` and its `.sha256` from the
+1. Download `NovaInsert-1.5.3-Linux-x86_64.tar.gz` and its `.sha256` from the
    [release page](https://github.com/aftec1570/novainsert/releases/latest); check it with `sha256sum -c *.sha256`.
-2. `tar xzf NovaInsert-1.5.2-Linux-x86_64.tar.gz && ./install.sh` copies the plug-in to `~/.vst3` (no sudo). For all
+2. `tar xzf NovaInsert-1.5.3-Linux-x86_64.tar.gz && ./install.sh` copies the plug-in to `~/.vst3` (no sudo). For all
    users, copy `NovaInsert.vst3` to `/usr/lib/vst3/` instead.
 3. In REAPER: select the ALSA driver and a specific device (or JACK, beta, see "JACK and PipeWire on Linux"), then
    Options → Preferences → Plug-ins → VST → "Re-scan".
@@ -318,7 +318,7 @@ pass have no hardware return yet. NovaInsert reports the gap instead of hiding i
 | Re-apply anticipative FX fix | trigger | the same as the button |
 | State, Physical loop, Reported PDC, Inherent gap, CAL action, CAL status | read only | for scripts and controllers |
 
-## Limitations of version 1.5.2
+## Limitations of version 1.5.3
 
 - 44.1, 48, 88.2, 96 or 192 kHz (hardware-validated on the Apollo at all five; change the rate only with the transport stopped, every loop then re-measures on its own), REAPER 7.6 or newer (tested on 7.83, 7.84, 7.85 and 7.86), VST3 only.
 - macOS (universal arm64 + x86_64; Intel slice untested on real hardware), Windows x64 and Linux x86_64 only. CoreAudio (macOS), ASIO (Windows) and ALSA (Linux) only, plus JACK / PipeWire-JACK on Linux as a beta (tested on a virtual JACK server only).

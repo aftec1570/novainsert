@@ -58,7 +58,8 @@ public:
     static constexpr int64_t kSettleMs = 20, kAttemptTimeoutMs = 15000, kTotalTimeoutMs = 30000;
     static constexpr int kAttempts = 2, kLatencyProbes = 3;
     // A probe's window closes once its return is in: the first sample ≥ 20 dB over the pre-silence noise (and ≥ −60 dBFS)
-    // after the probe start, + the probe's length + this guard (ringing, near echoes for the ambiguity check). A window
+    // after the probe start (noise and search both start after the capture's zero-filled first block of hwBlock samples),
+    // + the probe's length + this guard (ringing, near echoes for the ambiguity check). A window
     // that runs to its end without an arrival fails the attempt (NoReturn) and drains: the return may still be in flight.
     static constexpr int32_t kGuardSamples = 960;   // 20 ms
     // Stereo: one loop latency serves both channels. Whole-sample lags that differ by one are still one loop when the sub-sample

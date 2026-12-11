@@ -1,12 +1,12 @@
 # NovaInsert User Manual
 
-Version 1.5.2 · December 2026 · REAPER-only VST3 hardware insert for macOS (Apple silicon and Intel) · by Hillside Studios, [hillsidestudio.io](https://hillsidestudio.io)
+Version 1.5.3 · December 2026 · REAPER-only VST3 hardware insert for macOS (Apple silicon and Intel) · by Hillside Studios, [hillsidestudio.io](https://hillsidestudio.io)
 
 ![NovaInsert in REAPER](img/reaper_window.png)
 
 NovaInsert puts a piece of outboard gear into a REAPER track like any other plug-in. It sends the track to a physical output of your audio interface, takes the return from a physical input, measures the exact round-trip delay through the converters, cables and the device itself, and tells REAPER that delay so the return lines up to the sample. It also keeps the analog levels where the outboard expects them, with VU meters, trims and a one-press level calibration.
 
-This manual covers version 1.5.2. The plug-in is free to use and comes as is, without any warranty. Read the safety notice in chapter 2 before you connect anything.
+This manual covers version 1.5.3. The plug-in is free to use and comes as is, without any warranty. Read the safety notice in chapter 2 before you connect anything.
 
 ## 1. What NovaInsert does
 
@@ -43,7 +43,7 @@ You are responsible for the routing, the monitoring level and the hardware. See 
 
 **Install from the DMG**
 
-1. Download `NovaInsert-1.5.2-macOS-universal.dmg` (Apple silicon and Intel; `NovaInsert-1.5.1-macOS-arm64.dmg` is the earlier Apple-silicon-only build of the same version). Open the DMG and double-click "Install NovaInsert 1.5.2.pkg".
+1. Download `NovaInsert-1.5.3-macOS-universal.dmg` (Apple silicon and Intel; `NovaInsert-1.5.1-macOS-arm64.dmg` is the earlier Apple-silicon-only build of the same version). Open the DMG and double-click "Install NovaInsert 1.5.3.pkg".
 2. Read and accept the license agreement, then let the installer copy the plug-in to `/Library/Audio/Plug-Ins/VST3`.
 3. The package is signed with an Apple Developer ID and notarized by Apple, so macOS opens it directly without a security prompt.
 4. In REAPER open Options, Preferences, Plug-ins, VST and press "Re-scan". Add "VST3: NovaInsert" to a track.
@@ -286,7 +286,7 @@ Changes are applied immediately and stored in the device record (On project open
 
 ![The update notice in the top band](img/update_notice.png)
 
-When a release newer than the one you run exists on GitHub, the top left of the editor says "NovaInsert 1.5.2 is available", with a DOWNLOAD link and a small x. The text and DOWNLOAD open that release's page on GitHub in your browser (only links to this project's GitHub page are ever opened); the x hides the notice until a still newer release comes out. The notice is not shown when you run the newest version or have dismissed that one.
+When a release newer than the one you run exists on GitHub, the top left of the editor says "NovaInsert 1.5.3 is available", with a DOWNLOAD link and a small x. The text and DOWNLOAD open that release's page on GitHub in your browser (only links to this project's GitHub page are ever opened); the x hides the notice until a still newer release comes out. The notice is not shown when you run the newest version or have dismissed that one.
 
 What is sent: once a day, the first time an editor opens, NovaInsert makes one request to GitHub's public API (`api.github.com`, the latest release of the NovaInsert repository). The only data in it is the plug-in version as the User-Agent, for example `NovaInsert/1.5.1`; GitHub sees your IP address, as for any web request. There are no cookies, no account and no other data. The answer is kept in `update-cache.txt`, so any number of instances share one request a day, and a failed request is retried in an hour. The request runs in the background, never on the audio thread, and a failure (no network, a rate limit) shows nothing. Untick "Check for updates" and nothing is sent at all. On Linux the check needs libcurl (`libcurl.so.4`) installed; without it the check stays off and says nothing.
 
@@ -419,7 +419,7 @@ The snapshot means a later edit of the library cannot change how an old project 
 | Loop gain outside the trim range | the return differs from the send by more than the trims can correct | check the unit's gain structure |
 | CAL needs Insert mode / is not available while recording / Select a free device first / Wait for the latency measurement | CAL preconditions | see chapter 9 |
 
-## 19. Limitations of version 1.5.2
+## 19. Limitations of version 1.5.3
 
 - 44.1, 48, 88.2, 96 or 192 kHz (hardware-validated on the Apollo at all five; change the rate only with the transport stopped, every loop then re-measures on its own), REAPER 7.6 or newer (tested on 7.83, 7.84, 7.85 and 7.86), macOS on Apple silicon or Intel (Intel tested under Rosetta only), VST3 only.
 - Presets are stored by position: deleting one shifts the later ones in projects that have not been reopened since (chapter 4).

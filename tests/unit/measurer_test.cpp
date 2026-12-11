@@ -445,3 +445,107 @@ TEST_CASE("measurer_click_silences_the_send_when_play_starts_during_the_settle")
     REQUIRE(r.got[0].failReason == Reason::None);
     REQUIRE(r.got[0].physLoop[0] == 2000);
 }
+
+// Forum report 2026-12-10 (Windows 11, RME Digiface, REAPER): "No signal returned from the hardware" at ASIO buffers above
+// 512 only, the loop audibly working. The real engine zero-fills the capture's first device block (the block in which the
+// probe latched: its PRE ran before the probe existed). From B = 1024 on that block covers the click's whole 960-sample
+// pre-silence, so the arrival threshold's noise estimate is 0 and the threshold falls to its -60 dBFS floor. A return
+// whose noise floor peaks above -60 dBFS (analog outboard, hum) then "arrives" on its first noise peak, the window closes
+// about 1000 samples later – before the click, which comes back after about 2B + safety offsets – and the channel without
+// that peak has no sample above -60 dBFS in its window: NoReturn (LowSnr when the noisy channel is evaluated first).
+// At B <= 512 the estimate still sees [B, 960) of real noise and the threshold sits 20 dB above it.
+// This rig drives the real SlotLoopEngine (zero-fill, capture alignment) through its hook calls, as REAPER does while stopped.
+namespace
+{
+struct EngineClickRig
+{
+    int B;
+    int32_t L;                    // hook-domain round trip: sample k sent at POST slot s is in the PRE input at slot s + L
+    float noiseDb[2];             // per-channel return noise RMS (dBFS); <= -200 = none
+    SlotLoopEngine e;
+    ni::plugin::SlotLoopProbeIo io { e };
+    FakeWorker w;
+    int64_t now = 0, pos = 0, nextTick = 0;
+    Measurer m { io, w, clickProbe(), [this] { return now; } };
+    std::vector<CalibResult> got;
+    std::vector<float> wire[2], in[2], out[2];
+    uint64_t rng = 0x9e3779b97f4a7c15ull;
+
+    EngineClickRig(int b, int32_t loop, float nL, float nR) : B(b), L(loop), noiseDb { nL, nR }
+    {
+        w.corr = &clickCorr();
+        e.prepare(B);
+        e.setRouting({ true, true, 0.0f, 0.0f });
+        for (int c = 0; c < 2; ++c)
+        {
+            wire[c].assign(static_cast<size_t>(48000 * 12), 0.0f);
+            in[c].assign(static_cast<size_t>(B), 0.0f);
+            out[c].assign(static_cast<size_t>(B), 0.0f);
+        }
+        got.reserve(4);
+        m.onResult = [this](uint32_t, const CalibResult& r) { got.push_back(r); };
+    }
+    float gauss()   // deterministic N(0, 1): Irwin-Hall of 12 uniforms
+    {
+        double s = 0.0;
+        for (int i = 0; i < 12; ++i) { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; s += static_cast<double>(rng >> 11) * 0x1.0p-53; }
+        return static_cast<float>(s - 6.0);
+    }
+    void cycle()
+    {
+        for (int c = 0; c < 2; ++c)
+        {
+            const float sd = noiseDb[c] <= -200.0f ? 0.0f : std::pow(10.0f, noiseDb[c] / 20.0f);
+            for (int k = 0; k < B; ++k)
+            {
+                const int64_t s = pos + k - L;
+                in[c][static_cast<size_t>(k)] = (s >= 0 ? wire[c][static_cast<size_t>(s)] : 0.0f) + sd * gauss();
+            }
+        }
+        const float* hwIn[2] { in[0].data(), in[1].data() };
+        e.onPre(pos, B, hwIn);
+        float* hwOut[2] { out[0].data(), out[1].data() };
+        e.onPost(pos, B, hwOut);
+        for (int c = 0; c < 2; ++c)
+            for (int k = 0; k < B; ++k) wire[c][static_cast<size_t>(pos + k)] = out[c][static_cast<size_t>(k)];
+        pos += B;
+        while (pos >= nextTick) { nextTick += 960; now += 20; w.pump(m); m.tick(); }   // the 20 ms message-thread timer
+    }
+    bool runUntilResult()
+    {
+        while (got.empty() && pos + B < static_cast<int64_t>(wire[0].size())) cycle();
+        return ! got.empty();
+    }
+};
+} // namespace
+
+TEST_CASE("measurer_click_locks_at_every_buffer_with_a_return_noise_floor")
+{
+    // Babyface-like loop 2B + 56; the R return carries noise at -70 dBFS RMS (peaks above -60 dBFS every few hundred
+    // samples), L is clean: the shape that fails NoReturn at 1024 / 2048 and locks at 512 and below.
+    for (int B : { 64, 256, 512, 1024, 2048 })
+    {
+        CAPTURE(B);
+        EngineClickRig r(B, 2 * B + 56, -200.0f, -70.0f);
+        r.m.start(5, unknown(), true, B);
+        REQUIRE(r.runUntilResult());
+        CAPTURE(static_cast<int>(r.got[0].failReason));
+        REQUIRE(r.got[0].failReason == Reason::None);
+        REQUIRE(r.got[0].physLoop[0] == 2 * B + 56);
+        REQUIRE(r.got[0].physLoop[1] == 2 * B + 56);
+    }
+}
+
+TEST_CASE("measurer_click_locks_at_every_buffer_with_a_noisy_mono_return")
+{
+    for (int B : { 64, 512, 1024, 2048 })
+    {
+        CAPTURE(B);
+        EngineClickRig r(B, 2 * B + 300, -70.0f, -200.0f);
+        r.m.start(6, unknown(), false, B);
+        REQUIRE(r.runUntilResult());
+        CAPTURE(static_cast<int>(r.got[0].failReason));
+        REQUIRE(r.got[0].failReason == Reason::None);
+        REQUIRE(r.got[0].physLoop[0] == 2 * B + 300);
+    }
+}
