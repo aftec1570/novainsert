@@ -1,7 +1,24 @@
 # NovaInsert – version history
 
-Latest version: **1.5.3** · [Download the latest release (macOS DMG, Windows zip, Linux tar.gz)](https://github.com/aftec1570/novainsert/releases/latest) ·
+Latest version: **1.5.4** · [Download the latest release (macOS DMG, Windows zip, Linux tar.gz)](https://github.com/aftec1570/novainsert/releases/latest) ·
 [All releases](https://github.com/aftec1570/novainsert/releases) · [Bug and fix ledger](BUGS.md)
+
+## 1.5.4 – 2026-12-18
+
+Bug-fix release for macOS, Windows and Linux (Effect mode after Stop). Projects, presets, calibrations and settings load unchanged.
+
+- **Fixed:** Effect mode: the outboard return keeps playing after Stop, so a hardware reverb or delay tail rings out instead of being cut (BUGS #16). Until now the plug-in silenced its output on every stopped block, in both modes, although the hardware return kept arriving and was thrown away; with ReaInsert the tail rang out. In Effect mode a stopped block after playing now continues on a virtual position: the samples in flight at Stop come out unchanged (no click, no gap), the return keeps flowing, and Play re-locks as before. Insert mode is unchanged and is silent when stopped.
+- No other audio or engine change. Projects, presets, calibrations and settings load unchanged. The manual (chapter 11) says it.
+- Validation: the full unit suite (459 tests, four new ones for this change: in-flight samples exact at buffers 64, 256 and 1024, a decaying analog loop keeps ringing, Insert stays silent when stopped, Effect that never played stays silent) on macOS in debug, release and ASan builds, and in the TSan build (one unrelated file-write test, library_atomic_write_no_partial_file, failed once while twelve jobs ran in parallel and passed in three isolated runs and in a full TSan rerun), on Windows (459 of 459, release build) and on Linux and Windows in the CI jobs, with pluginval there; the macOS binary is universal (arm64 and x86_64).
+- macOS live test on an Apple silicon MacBook with a Universal Audio Apollo (REAPER 7.86, buffer 128, 48 kHz) with a hardware reverb on the loop in Effect mode, 2026-12-18, PASS: a 400 ms noise burst, Stop 50 ms after it; the track output after Stop equals the raw hardware return sample for sample (largest difference in a 50 ms bin 0.6 dB), no exact-zero window, no click, smooth decay (-56, -73, -89, -98 and -103 dBFS in the windows 0-0.25, 0.25-0.5, 0.5-1, 1-2 and 2-4 s after Stop), and Play again locks at once with the same latency. This was a reduced test: no comparison with 1.5.3, no Insert check, no transport regression run on the Apollo.
+- Windows live test on an RME Babyface Pro (native ASIO, analog cable loops, buffer 256, REAPER 7.85), the 1.5.4 build: the existing transport scenarios stop and start, pre-roll, loop wrap and undo while playing, 4 of 4 PASS (no regression). There is no Effect-mode Stop scenario for the Babyface (the tail test needs a reverb on the loop), so the tail itself was not run on Windows; it is covered by the unit tests, which run on Windows.
+- Not run for 1.5.4: the Effect tail on Windows or Linux hardware, the reporter's TC Electronic Konnekt interface, a real Intel Mac.
+
+SHA-256:
+- `NovaInsert-1.5.4-macOS-universal.dmg`: `14349fae9e716a8284740e3b3d4c58e226635046be692d4bd1500bb61af8f6c9`
+- `NovaInsert-1.5.4-Windows-x64.zip`: `7cf5324ff78f359af511e5a25a90938d4a52579bf8e575c7fa69d5ea1da72e07`
+- `NovaInsert-1.5.4-Linux-x86_64.tar.gz`: `9f8f394322db21ccb1af48af01eb00ceb45c5380bbd3bfe2f0f4a7f1812092b5`
+- `NovaInsert-1.5.4-User-Manual.pdf`: `2e948e9ce06549df72a3218d165cba813b62bcc94551dd68137f7fe385ac2ac3`
 
 ## 1.5.3 – 2026-12-11
 

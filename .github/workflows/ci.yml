@@ -68,7 +68,7 @@ jobs:
       - name: pluginval
         run: |
           curl -fsSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_VERSION}/${{ matrix.pluginval }}"
-          unzip -q -o pv.zip -d pluginval
+          python -m zipfile -e pv.zip pluginval   # unzip is gone from the windows-latest image (2026-12-18)
           VST3=build-ci/src/NovaInsert_artefacts/Release/VST3/NovaInsert.vst3
           if [ "$RUNNER_OS" = Linux ]; then
             chmod +x pluginval/pluginval

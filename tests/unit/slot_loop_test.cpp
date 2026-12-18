@@ -909,3 +909,80 @@ TEST_CASE("slot_loop_rt_no_alloc_through_host_stall_and_resync")
     }
     REQUIRE(e.status().resyncs == 1);
 }
+
+// ---- BUGS #16: Effect mode keeps the hardware return flowing while the transport is stopped -------------------------------------
+TEST_CASE("slot_loop_effect_tail_on_stop_in_flight_samples_come_out")
+{
+    const int B = GENERATE(64, 256, 1024);
+    const int32_t physLoop = 2 * B, R = physLoop + 2 * B;
+    const int64_t P = 500;
+    SlotLoopEngine e; e.prepare(B); e.setRouting(kStereo); REQUIRE(e.setLatency(physLoop, R));
+    e.setTailOnStop(true);
+    HostSim s(B, B, 200 * B + 4 * R, 100000);
+    s.add(e, 2, physLoop, R);
+    s.stoppedIn = 0.0f;                                  // the track feeds silence after Stop
+    s.captureStopped = true;
+    s.stoppedL.reserve(64 * static_cast<size_t>(B)); s.stoppedR.reserve(64 * static_cast<size_t>(B));
+    s.play(P);
+    s.runCycles(40);
+    const int64_t stopLabel = s.nextLabel();             // the first label the host did not process
+    s.stop();
+    s.runCycles(16);
+    INFO("B=" << B);
+    // The samples sent before Stop and still in flight (labels stopLabel - R ..) come out bit-exact, then silence.
+    REQUIRE(s.stoppedL.size() >= static_cast<size_t>(R + B));
+    int64_t bad = 0;
+    for (int j = 0; j < R; ++j)
+        bad += (s.stoppedL[static_cast<size_t>(j)] != content(stopLabel - R + j, 0)) + (s.stoppedR[static_cast<size_t>(j)] != content(stopLabel - R + j, 1));
+    for (size_t j = static_cast<size_t>(R); j < s.stoppedL.size(); ++j) bad += (s.stoppedL[j] != 0.0f) + (s.stoppedR[j] != 0.0f);
+    REQUIRE(bad == 0);
+    // Play again re-anchors as before: inherent gap, then bit-exact.
+    s.play(P + 7000);
+    s.runCycles(60);
+    REQUIRE(checkGapThenExact(s, P + 7000, P + 7000 + physLoop, P + 7000 + 40 * B) == 0);
+    REQUIRE(e.status().inherentGap == physLoop);
+}
+
+TEST_CASE("slot_loop_effect_tail_on_stop_rings_out_an_analog_loop")
+{
+    const int B = 128;
+    const int32_t physLoop = 2 * B, R = physLoop + 2 * B;
+    SlotLoopEngine e; e.prepare(B); e.setRouting(kStereo); REQUIRE(e.setLatency(physLoop, R));
+    e.setTailOnStop(true);
+    HostSim s(B, B, 80 * B + 4 * R, 100000);
+    s.add(e, 2, physLoop, R);
+    s.setRing(0, 0.999f);                                 // outboard reverb: the return decays long after the send stops
+    s.stoppedIn = 0.0f; s.captureStopped = true;
+    s.stoppedL.reserve(64 * static_cast<size_t>(B)); s.stoppedR.reserve(64 * static_cast<size_t>(B));
+    s.play(0); s.runCycles(30); s.stop(); s.runCycles(40);
+    // energy keeps arriving long after the transport stopped: the tail is not cut
+    double late = 0.0;
+    for (size_t j = static_cast<size_t>(R + 8 * B); j < static_cast<size_t>(R + 16 * B); ++j) late += std::fabs(s.stoppedL[j]);
+    REQUIRE(late > 0.0);
+}
+
+TEST_CASE("slot_loop_insert_mode_stays_silent_when_stopped")
+{
+    const int B = 128;
+    const int32_t physLoop = 2 * B, R = physLoop + 2 * B;
+    SlotLoopEngine e; e.prepare(B); e.setRouting(kStereo); REQUIRE(e.setLatency(physLoop, R));
+    e.setTailOnStop(false);
+    HostSim s(B, B, 80 * B + 4 * R, 100000);
+    s.add(e, 2, physLoop, R);
+    s.play(0); s.runCycles(30); s.stop();
+    s.stoppedIn = 0.0f;
+    s.runCycles(20);
+    REQUIRE(s.stoppedNonZero == 0);
+}
+
+TEST_CASE("slot_loop_effect_stopped_without_a_running_segment_is_silent")
+{
+    const int B = 128;
+    const int32_t physLoop = 2 * B, R = physLoop + 2 * B;
+    SlotLoopEngine e; e.prepare(B); e.setRouting(kStereo); REQUIRE(e.setLatency(physLoop, R));
+    e.setTailOnStop(true);
+    HostSim s(B, B, 80 * B + 4 * R, 100000);
+    s.add(e, 2, physLoop, R);
+    s.runCycles(20);                                     // never played: junk input must not reach the output
+    REQUIRE(s.stoppedNonZero == 0);
+}

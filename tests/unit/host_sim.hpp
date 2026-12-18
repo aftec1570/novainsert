@@ -87,6 +87,9 @@ public:
 
     // options
     bool callWhenStopped = true;
+    float stoppedIn = 0.25f;                                       // what the track feeds the plug-in while stopped (L; R = -L)
+    bool captureStopped = false;                                   // record the output of stopped blocks in stoppedL/R
+    std::vector<float> stoppedL, stoppedR;
     // Host processing stall (REAPER undo: the UI thread holds the project lock, the track's processBlock is skipped while the
     // hook keeps running): the next `stallCycles` playing cycles skip process() entirely, the label/position does not advance;
     // PRE/POST still run. catchUp = the first playing cycle after the stall also pushes the skipped blocks (the host caught up).
@@ -161,9 +164,13 @@ private:
         }
         else if (callWhenStopped)
         {
-            for (int k = 0; k < B_; ++k) { io[0][k] = 0.25f; io[1][k] = -0.25f; }   // non-zero input: the engine must not pass it
+            for (int k = 0; k < B_; ++k) { io[0][k] = stoppedIn; io[1][k] = -stoppedIn; }   // non-zero input: the engine must not pass it
             for (auto& ip : inst_) ip->eng->process(io, io, B_, 0, false, segGen_);
-            for (int k = 0; k < B_; ++k) stoppedNonZero += (io[0][k] != 0.0f) + (io[1][k] != 0.0f);
+            for (int k = 0; k < B_; ++k)
+            {
+                stoppedNonZero += (io[0][k] != 0.0f) + (io[1][k] != 0.0f);
+                if (captureStopped) { stoppedL.push_back(io[0][k]); stoppedR.push_back(io[1][k]); }   // not under AllocGuard
+            }
         }
         for (auto& ip : inst_)
         {

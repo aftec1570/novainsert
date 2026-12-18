@@ -121,7 +121,7 @@ public:
         capL_ = std::make_unique<float[]>(kCaptureCap);
         capR_ = std::make_unique<float[]>(kCaptureCap);
         snapGains();
-        lastPlaying_ = false; expectPos_ = 0; curGen_ = 0; curP0_ = 0; curR_ = 0; fadeStage_ = Fade::Open; fadeIdx_ = 0;
+        lastPlaying_ = false; freeRun_ = false; expectPos_ = 0; curGen_ = 0; curP0_ = 0; curR_ = 0; fadeStage_ = Fade::Open; fadeIdx_ = 0;
         hookGen_ = 0; lateRun_ = 0; resyncGen_.store(INT32_MIN, std::memory_order_relaxed); hookS0_ = 0; hookFs_ = 0; hookPhys_ = 0; hookFirstWant_ = 0; lastPreEnd_ = -1;
         hookProbeSeq_ = probeSeq_.load(std::memory_order_acquire); probe_ = nullptr; probeN_ = 0; probeIdx_ = 0; capActive_ = false;
     }
@@ -165,6 +165,9 @@ public:
     // Message thread only (same thread as setLatency): the device block changed; the rings are sized for kLMax and stay.
     void setHwBlock(int hwBlock) noexcept { B_ = hwBlock; }
 
+    // Any thread, RT-safe (one atomic): Effect mode keeps the return flowing while the transport is stopped (see process()).
+    void setTailOnStop(bool on) noexcept { tailOnStop_.store(on, std::memory_order_relaxed); }
+
     void setFenced(bool f) noexcept { fenced_.store(f, std::memory_order_release); }
     void setMuted(bool m) noexcept { muted_.store(m, std::memory_order_release); }
 
@@ -196,14 +199,22 @@ public:
 
     // ---- processBlock side --------------------------------------------------------------------------------------------
     // in[1]/out[1] may be null (single-channel host bus): in[0] is used for both inputs, out[1] is not written.
-    void process(const float* const* in, float* const* out, int n, int64_t playPos, bool playing, int32_t segmentGen) noexcept
+    //
+    // Tail on stop (Effect mode, BUGS #16): while the transport is stopped and a segment was running, an engine with tailOnStop set
+    // keeps that segment alive on a virtual position that continues where the last playing block ended ("free run"). The hardware
+    // return keeps reaching the output (the samples in flight at Stop come out, an outboard reverb or delay rings out), the send
+    // carries what the track feeds (normally silence). Starting play again re-anchors through the normal segment start.
+    void process(const float* const* in, float* const* out, int n, int64_t hostPos, bool playing, int32_t segmentGen) noexcept
     {
         ScopedFtz ftz;
         if (n <= 0) return;
         float* o0 = out[0];
         float* o1 = out[1];
-        if (! playing || ! send_)
+        const bool freeRun = ! playing && send_ && lastPlaying_ && tailOnStop_.load(std::memory_order_relaxed);
+        const int64_t playPos = freeRun ? expectPos_ : hostPos;
+        if ((! playing && ! freeRun) || ! send_)
         {
+            freeRun_ = false;
             snapGains();
             std::memset(o0, 0, sizeof(float) * static_cast<size_t>(n));
             if (o1 != nullptr) std::memset(o1, 0, sizeof(float) * static_cast<size_t>(n));
@@ -219,11 +230,12 @@ public:
         // A host stall the hook detected (resyncGen_ names the current generation) re-anchors like any other segment start; the
         // new generation makes the request stale, so it fires once.
         const bool resync = resyncGen_.load(std::memory_order_acquire) == curGen_;
-        if (! lastPlaying_ || playPos != expectPos_ || segmentGen != lastSegArg_ || ls != lastLatSeq_ || resync)
+        if (! lastPlaying_ || (playing && freeRun_) || playPos != expectPos_ || segmentGen != lastSegArg_ || ls != lastLatSeq_ || resync)
         {
             if (resync && lastPlaying_) resyncs_.store(resyncs_.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
             startSegment(playPos, segmentGen, ls);
         }
+        freeRun_ = freeRun;
 
         const uint32_t rt = route_.load(std::memory_order_acquire);
         const bool sendStereo = (rt & 1u) != 0, retStereo = (rt & 2u) != 0;
@@ -298,7 +310,7 @@ public:
         gapOut_.store(gap_ + (fwValid ? heardPre_.load(std::memory_order_relaxed) : 0), std::memory_order_relaxed);
         underrunsOut_.store(underruns_, std::memory_order_relaxed);
         cycleSeen_.store(true, std::memory_order_relaxed);
-        if (bad) cycleBad_.store(true, std::memory_order_relaxed);
+        if (bad || freeRun) cycleBad_.store(true, std::memory_order_relaxed);   // a stopped block never counts as a stable cycle
     }
 
     // ---- hook side (device thread) ------------------------------------------------------------------------------------
@@ -581,6 +593,8 @@ private:
 
     // process() thread
     bool lastPlaying_ = false;
+    bool freeRun_ = false;   // the last block ran stopped on the virtual position (tail on stop)
+    std::atomic<bool> tailOnStop_ { false };
     float appliedSend_[2] { 1.0f, 1.0f }, appliedRet_[2] { 1.0f, 1.0f };   // processBlock-side: gain applied at the end of the last block
     int64_t expectPos_ = 0, curP0_ = 0;
     int32_t curGen_ = 0, curR_ = 0, lastSegArg_ = 0;

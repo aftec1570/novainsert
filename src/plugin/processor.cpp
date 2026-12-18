@@ -1072,6 +1072,7 @@ void NovaInsertProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         }
         float* io[2] { buffer.getWritePointer (0), nch > 1 ? buffer.getWritePointer (1) : nullptr };
         const int n = buffer.getNumSamples();
+        inst->engine().setTailOnStop (pMode->getIndex() == 1);   // Effect: the hardware return keeps flowing while stopped (BUGS #16)
         inst->engine().setTrims (pSendTrim->get(), pReturnTrim->get());   // block-accurate trims (automation, render); ramps across the block
         if (inst->process (io, nch, n, pos, playing)) return;   // meters are tapped in the hook (send and return both after the trim)
     }

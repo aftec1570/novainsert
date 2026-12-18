@@ -22,6 +22,7 @@ Latest version: [download](https://github.com/aftec1570/novainsert/releases/late
 | 13 | 2026-11-20 | "No device" keeps the channel offsets of the previous preset | Fixed | 1.4.4 |
 | 14 | 2026-12-04 | Hardware insert goes silent after undo/redo during playback until play is pressed again or the loop wraps (Windows 11, RME) | Fixed | 1.5.1 |
 | 15 | 2026-12-10 | "No signal returned from the hardware" at ASIO buffers above 512 (Windows 11, RME Digiface) | Fixed | 1.5.3 |
+| 16 | 2026-12 | Effect mode: the outboard reverb or delay tail is cut off at Stop (Windows 10, TC Electronic Konnekt) | Fixed | 1.5.4 |
 
 ## #1 – Mouse wheel direction on trim knobs is reversed
 
@@ -232,3 +233,20 @@ Latest version: [download](https://github.com/aftec1570/novainsert/releases/late
   return): before the fix B 1024 stereo fails NoReturn and mono LowSnr, after it buffers 64 to 2048 lock.
 - **Related:** open bug #9 has the same symptom (NoReturn on a TC Konnekt x32); it may share this cause if that report ran
   at a large buffer. Not confirmed.
+
+## #16 – Effect mode: the outboard tail is cut off at Stop
+- **Reported:** 2026-12 (Windows 10, TC Electronic Konnekt interface, hardware reverb through NovaInsert): with ReaInsert a reverb tail
+  rings out after Stop; with NovaInsert all sound stops at once. Owner's ruling: in Effect mode the tail must not be chopped off
+  (manual chapter 11 already promised it).
+- **Root cause:** `SlotLoopEngine::process` zeroed the output and dropped the running segment on every block with the transport
+  not playing, in both modes. REAPER keeps calling processBlock while stopped and the hook keeps delivering the hardware return
+  every cycle, so the tail was arriving at the plug-in and was thrown away.
+- **Fix (1.5.4):** new `SlotLoopEngine::setTailOnStop` (set from the MODE parameter every block, one relaxed atomic). With it on, a stopped
+  block after a playing one runs on a virtual position that continues where the last playing block ended: the segment stays
+  alive, the return keeps flowing, the samples in flight at Stop come out bit-exact (no click, no gap), the send carries what
+  the track feeds (normally silence). Starting play again re-anchors through the normal segment start (the inherent gap, then exact,
+  as before). A stopped block never counts as a stable cycle. Insert mode is unchanged: silence when stopped. An Effect
+  instance that never played since its segment ended is silent as before.
+- **Verified:** four new unit tests (in-flight samples exact then silence at B 64/256/1024 and replay re-locks; a decaying analog
+  loop keeps ringing; Insert stays silent; Effect never played stays silent), failing on the old logic. Live test on the Windows bench
+  not run (machine unreachable at the time).
