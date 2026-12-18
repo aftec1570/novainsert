@@ -96,6 +96,12 @@ public:
     // shortBy: one-shot; the first playing cycle that runs process() pushes B - shortBy samples instead of B (positions stay
     // contiguous), so the host ends up behind the hardware by a non-multiple of B (measured live: 568 samples at B 256).
     int shortBy = 0;
+    // extraPush: one-shot; the first playing cycle that runs process() pushes `extraPush` samples more (positions stay contiguous), so
+    // the host's lead over the hardware grows by that much without any playPos discontinuity (a PDC plugin re-enabled mid-play).
+    int64_t extraPush = 0;
+    // stoppedExtraPush: one-shot; the first stopped cycle that calls process() first runs `stoppedExtraPush` more samples through it (playing ==
+    // false), so a free-running engine's lead over the hardware grows without any position jump (the stopped twin of extraPush).
+    int64_t stoppedExtraPush = 0;
     int stallCycles = 0;
     bool catchUp = false;
     int64_t skipPreAtCycle = -1;                                   // device overload: that cycle's PRE never reaches the hook
@@ -137,6 +143,7 @@ private:
             int64_t total = (segStart_ ? rt + B_ : B_) + pendingCatch_;
             pendingCatch_ = 0;
             if (shortBy > 0) { total = std::max<int64_t>(0, total - shortBy); shortBy = 0; }
+            if (extraPush > 0) { total += extraPush; extraPush = 0; }
             int64_t untilSplit = splitS_ >= 0 ? splitS_ : -1;   // pending split wrap: the host jumps after these samples
             while (total > 0)
             {
@@ -164,6 +171,14 @@ private:
         }
         else if (callWhenStopped)
         {
+            while (stoppedExtraPush > 0)
+            {
+                const int m = static_cast<int>(std::min<int64_t>(n_, stoppedExtraPush));
+                for (int k = 0; k < m; ++k) { io[0][k] = stoppedIn; io[1][k] = -stoppedIn; }
+                for (auto& ip : inst_) ip->eng->process(io, io, m, 0, false, segGen_);
+                for (int k = 0; k < m; ++k) if (captureStopped) { stoppedL.push_back(io[0][k]); stoppedR.push_back(io[1][k]); }
+                stoppedExtraPush -= m;
+            }
             for (int k = 0; k < B_; ++k) { io[0][k] = stoppedIn; io[1][k] = -stoppedIn; }   // non-zero input: the engine must not pass it
             for (auto& ip : inst_) ip->eng->process(io, io, B_, 0, false, segGen_);
             for (int k = 0; k < B_; ++k)

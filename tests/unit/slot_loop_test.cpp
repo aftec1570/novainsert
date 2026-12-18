@@ -802,6 +802,51 @@ TEST_CASE("slot_loop_resyncs_after_host_stall")
     REQUIRE(st.lateDrops > 0);
 }
 
+TEST_CASE("slot_loop_resyncs_after_host_lead_grows")
+{
+    // Live bench (REAPER, RME Babyface, B 256): re-enabling a PDC plugin (31931 samples) on the master mid-play grows the host's lead over
+    // the hardware by D with no playPos discontinuity. The sends only wait in the send ring (they still hit once want catches up: nothing
+    // late, no hook resync), the returns come back tagged D behind the want process() asks for and every one is dropped as stale: silence
+    // until the user pressed play again. process() counts hit-free blocks that dropped stale returns of the current segment; after
+    // kResyncCycles of them the next block starts a segment. Model: at one device cycle the host pushes D extra samples.
+    // Afterwards the output is silent for a bounded run (the segment's inherent gap plus the blocks needed to detect) and then
+    // bit-exact to the end, with the lock re-established (lag == R) and no underruns since the new segment.
+    const int B = GENERATE(64, 256);
+    const int64_t D = GENERATE(10 * 64, 6 * 64 + 17, 31931);   // a growth inside the hook's 2-block return margin still hits (no resync needed)
+    const int32_t physLoop = 2 * B, R = physLoop + 2 * B;
+    SlotLoopEngine e; e.prepare(B); e.setRouting(kStereo); REQUIRE(e.setLatency(physLoop, R));
+    const int pre = 1000, post = 800;
+    const int64_t span = static_cast<int64_t>(pre + post + 20) * B + D;
+    HostSim s(B, B, span + 8 * R, span);
+    s.add(e, 2, physLoop, R);
+    s.play(0);
+    s.runCycles(pre);
+    const int64_t L0 = s.nextLabel();
+    REQUIRE(e.status().resyncs == 0);
+    REQUIRE(e.status().holdUnderruns == 0);
+    s.extraPush = D;
+    s.runCycles(post);
+    const int64_t end = s.nextLabel() - s.rTotal();
+    INFO("B=" << B << " D=" << D << " L0=" << L0);
+    const auto st = e.status();
+    REQUIRE(st.resyncs == 1);
+    REQUIRE(st.segments == 2);
+    REQUIRE(st.holdUnderruns == 0);
+    REQUIRE(st.lagObserved == R);
+    REQUIRE(st.stableCycles > 2);
+    // last non-exact position: bounded by the push itself, the detection blocks and the inherent gap
+    int64_t lastBad = -1;
+    for (int64_t q = physLoop; q < end; ++q)
+    {
+        const auto i = static_cast<size_t>(q);
+        if (! s.written[i] || s.outL[i] != content(q, 0) || s.outR[i] != content(q, 1)) lastBad = q;
+    }
+    REQUIRE(lastBad >= 0);                                         // the lost run exists (the push itself)
+    REQUIRE(lastBad < L0 + D + 4 * B + R);
+    REQUIRE(checkGapThenExact(s, lastBad + 1, 0, end) == 0);       // exact from there to the end
+    REQUIRE(checkGapThenExact(s, physLoop, 0, L0 - R - 2 * B) == 0);   // untouched before the push
+}
+
 TEST_CASE("slot_loop_resyncs_after_partial_lag")
 {
     // Live bench (RME Babyface, B 256): after an undo the host was behind the hardware by 568 samples, not a whole number of
@@ -985,4 +1030,40 @@ TEST_CASE("slot_loop_effect_stopped_without_a_running_segment_is_silent")
     s.add(e, 2, physLoop, R);
     s.runCycles(20);                                     // never played: junk input must not reach the output
     REQUIRE(s.stoppedNonZero == 0);
+}
+
+TEST_CASE("slot_loop_effect_free_run_never_resyncs_on_a_grown_lead")
+{
+    // Interaction of the return-side resync (BUGS #17) with the tail on stop (BUGS #16): while the engine free-runs (stopped, Effect), a
+    // growth of the host's lead leaves every return stale, which counts exactly like a PDC re-enable while playing. A resync there would
+    // start a new segment and flush the return ring: the outboard tail would be cut. Free run neither counts nor resyncs; the same growth
+    // while playing still does (slot_loop_resyncs_after_host_lead_grows).
+    const int B = GENERATE(64, 256);
+    const int32_t physLoop = 2 * B, R = physLoop + 2 * B;
+    SlotLoopEngine e; e.prepare(B); e.setRouting(kStereo); REQUIRE(e.setLatency(physLoop, R));
+    e.setTailOnStop(true);
+    HostSim s(B, B, 200 * B + 4 * R, 100000);
+    s.add(e, 2, physLoop, R);
+    s.setRing(0, 0.999f);
+    s.stoppedIn = 0.0f; s.captureStopped = true;
+    s.stoppedL.reserve(96 * static_cast<size_t>(B) + 20000); s.stoppedR.reserve(96 * static_cast<size_t>(B) + 20000);
+    s.play(0); s.runCycles(40);
+    REQUIRE(e.status().segments == 1);
+    s.stop();
+    s.runCycles(4);
+    s.stoppedExtraPush = 10 * B;                          // the lead grows while free-running
+    s.runCycles(60);                                      // far more than kResyncCycles stale blocks
+    INFO("B=" << B);
+    REQUIRE(e.status().resyncs == 0);
+    REQUIRE(e.status().segments == 1);                    // no new segment: the ring was never flushed
+    // The tail before the growth still came out (ringing analog loop), i.e. free run was active.
+    double early = 0.0;
+    for (size_t j = 0; j < static_cast<size_t>(4 * B); ++j) early += std::fabs(s.stoppedL[j]);
+    REQUIRE(early > 0.0);
+    // Play re-anchors through the normal segment start and locks again.
+    s.play(9000);
+    s.runCycles(60);
+    REQUIRE(e.status().segments == 2);
+    REQUIRE(e.status().lagObserved == R);
+    REQUIRE(e.status().holdUnderruns == 0);
 }

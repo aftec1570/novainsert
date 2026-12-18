@@ -23,6 +23,7 @@ Latest version: [download](https://github.com/aftec1570/novainsert/releases/late
 | 14 | 2026-12-04 | Hardware insert goes silent after undo/redo during playback until play is pressed again or the loop wraps (Windows 11, RME) | Fixed | 1.5.1 |
 | 15 | 2026-12-10 | "No signal returned from the hardware" at ASIO buffers above 512 (Windows 11, RME Digiface) | Fixed | 1.5.3 |
 | 16 | 2026-12 | Effect mode: the outboard reverb or delay tail is cut off at Stop (Windows 10, TC Electronic Konnekt) | Fixed | 1.5.4 |
+| 17 | 2026-12-06 | Re-enabling a plug-in with large latency (a de-clicker) on another track or the master while playing leaves the insert silent until play is pressed again | Fixed | 1.5.5 |
 
 ## #1 – Mouse wheel direction on trim knobs is reversed
 
@@ -250,3 +251,19 @@ Latest version: [download](https://github.com/aftec1570/novainsert/releases/late
 - **Verified:** four new unit tests (in-flight samples exact then silence at B 64/256/1024 and replay re-locks; a decaying analog
   loop keeps ringing; Insert stays silent; Effect never played stays silent), failing on the old logic. Live test on the Windows bench
   not run (machine unreachable at the time).
+
+## #17 – Re-enabling a high-latency plug-in while playing leaves the insert silent
+- **Reported:** 2026-12-06 in the REAPER forum thread: bypassing any FX while playing cuts the insert until play is pressed again.
+  Not reproduced with REAPER's own plug-ins (ReaEQ, ReaFIR) on 1.5.0 and 1.5.1; reproduced on 2026-12-08 on the Windows bench
+  (RME Babyface, B 256) with iZotope RX 8 De-click (reported delay 31931 samples) on the master.
+- **Root cause:** re-enabling a plug-in with a large reported latency grows the host's lead over the hardware by that delay with no
+  playback position jump. The sends only wait in the send ring and still hit once the want catches up, so the hook sees nothing late
+  and the BUGS #14 resync never fires. The returns, tagged by send slot, come back behind the want that `process()` asks for and every
+  one is dropped as stale: silence until play was pressed again or the loop wrapped. (1.5.0 recovered by itself on re-enable; 1.5.1
+  handled the bypass but not this direction.)
+- **Fix (1.5.5):** `process()` counts blocks that drop returns of the current segment as stale and get no hit; `kResyncCycles` in a row
+  make the next block start a new segment (the same path as a loop wrap, counted in `resyncs`). A block with a hit resets the count.
+  In Effect mode while stopped (the tail on stop of BUGS #16) the resync never starts a segment, so the tail is not cut.
+- **Verified:** unit tests `slot_loop_resyncs_after_host_lead_grows` (B 64 and 256, growth 640, 401 and 31931 samples: bounded silence, then
+  bit-exact, lock re-established) and `slot_loop_effect_free_run_never_resyncs_on_a_grown_lead` (fails on the unguarded logic); live on the
+  Windows bench: `f4_transport_fx_bypass_*` scenarios with ReaEQ/ReaFIR, Valhalla, iZotope RX 8 De-click (see VERSION.md 1.5.5).

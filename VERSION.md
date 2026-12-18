@@ -1,7 +1,23 @@
 # NovaInsert – version history
 
-Latest version: **1.5.4** · [Download the latest release (macOS DMG, Windows zip, Linux tar.gz)](https://github.com/aftec1570/novainsert/releases/latest) ·
+Latest version: **1.5.5** · [Download the latest release (macOS DMG, Windows zip, Linux tar.gz)](https://github.com/aftec1570/novainsert/releases/latest) ·
 [All releases](https://github.com/aftec1570/novainsert/releases) · [Bug and fix ledger](BUGS.md)
+
+## 1.5.5 – 2026-12-18
+
+Bug-fix release for macOS, Windows and Linux (plug-in delay compensation changes while playing). Projects, presets, calibrations and settings load unchanged.
+
+- **Fixed:** Re-enabling a plug-in with large latency (e.g. a de-clicker) on another track or the master while playing no longer leaves the hardware insert silent until play is pressed again (BUGS #17). Reported in the forum (bypassing an FX while playing cut the insert); reproduced with a plug-in that reports 31931 samples of latency. Such a re-enable makes the host run further ahead of the hardware without any jump in the playback position, so the returns came back behind the position the plug-in asked for and were all discarded. The plug-in now notices this (blocks that discard returns without a single hit, a few in a row) and re-anchors the insert, the same short gap as at a loop wrap. In Effect mode while stopped the outboard tail of 1.5.4 is never cut by this.
+- No other audio or engine change. Projects, presets, calibrations and settings load unchanged.
+- Validation: the full unit suite (461 tests; the new ones: the host's lead growing by 640, 401 and 31931 samples at buffers 64 and 256 re-anchors and is bit-exact again, and a stopped Effect instance never re-anchors on such a growth) on macOS in debug, release, ASan and TSan builds, on Windows (461 of 461, release build) and in the CI jobs on Windows and Linux, with pluginval there; the macOS binary is universal (arm64 and x86_64).
+- Windows live test on an RME Babyface Pro (native ASIO, analog cable loops, buffer 256, REAPER 7.85), the 1.5.5 build: the five FX-bypass scenarios (bypassing and re-enabling other plug-ins while playing: REAPER's own ReaEQ and ReaFIR on another track, before the insert and on the master, two instances in series on the master, and third-party plug-ins including iZotope RX 8 De-click with 31931 samples of latency on the master) and the four transport scenarios (stop and start, pre-roll, loop wrap, undo while playing), 9 of 9 PASS. Before the fix the RX 8 De-click case stayed silent after the re-enable.
+- Not run for 1.5.5: a macOS live test with an interface on this bypass case (the Apollo bench was not used), Linux hardware, the reporter's own plug-in set and interface, a real Intel Mac.
+
+SHA-256:
+- `NovaInsert-1.5.5-macOS-universal.dmg`: `364c7af5072681fe39c53998512257b48de705e8f49a372f5e0ee41479c940bf`
+- `NovaInsert-1.5.5-Windows-x64.zip`: `b3b83c42abcdc319e2b4098b3d48038badbc66ca4ac536df73fd1e62c744b4c8`
+- `NovaInsert-1.5.5-Linux-x86_64.tar.gz`: `ec95df74ffc785777616b325bd0679f2778bfeb993c81f27365bcdd3dc087aba`
+- `NovaInsert-1.5.5-User-Manual.pdf`: `f3db026ad301594645941c7165eaf4e9b51940f5e8424e55d4eaa0ff5c67f7ef`
 
 ## 1.5.4 – 2026-12-18
 

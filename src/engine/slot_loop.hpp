@@ -4,7 +4,9 @@
 //
 // Model: every input sample at project position p owns the hardware output slot p + S0. S0 is fixed once per segment (a play
 // start, a position discontinuity, a new caller segment generation, a latency change, or a host stall the hook detected: sends
-// arriving after their slot in kResyncCycles cycles in a row, e.g. REAPER undo holding processBlock) at the hook's first POST after the
+// arriving after their slot in kResyncCycles cycles in a row, e.g. REAPER undo holding processBlock; or the opposite, the host's lead
+// growing mid-play, e.g. re-enabling a PDC plugin: returns arriving behind want in kResyncCycles blocks in a row, see process())
+// at the hook's first POST after the
 // segment start:  S0 = firstSlot − p0 − physLoop + R + len − burst  (burst = samples the host pushed before that POST,
 // = R_total + len; for a chain the downstream latencies are absorbed by the burst). POST sends input slot − S0 (older frames
 // dropped, missing → silence); PRE tags returns pos = sendSlot − S0; process() outputs for want = p − R the return with exactly
@@ -28,7 +30,8 @@
 //                                     stopped) is dropped silently – process() flushes the ring at every segment start.
 //   segment snapshot                  process() → onPost() through a sequence lock (writer: odd while writing).
 //   resyncGen_                        onPost() → process(): atomic generation id; process() starts a segment when it names the current
-//                                     generation (stale once that segment starts, so it fires once).
+//                                     generation (stale once that segment starts, so it fires once). The return-side mirror (the
+//                                     host's lead grew) is detected in process() itself and starts the next block's segment.
 // The engine never gates the return on input level: Effect mode passes tails unchanged (F1 §20); Insert mode likewise.
 #pragma once
 #include <algorithm>
@@ -121,7 +124,7 @@ public:
         capL_ = std::make_unique<float[]>(kCaptureCap);
         capR_ = std::make_unique<float[]>(kCaptureCap);
         snapGains();
-        lastPlaying_ = false; freeRun_ = false; expectPos_ = 0; curGen_ = 0; curP0_ = 0; curR_ = 0; fadeStage_ = Fade::Open; fadeIdx_ = 0;
+        lastPlaying_ = false; freeRun_ = false; retLateRun_ = 0; retResync_ = false; expectPos_ = 0; curGen_ = 0; curP0_ = 0; curR_ = 0; fadeStage_ = Fade::Open; fadeIdx_ = 0;
         hookGen_ = 0; lateRun_ = 0; resyncGen_.store(INT32_MIN, std::memory_order_relaxed); hookS0_ = 0; hookFs_ = 0; hookPhys_ = 0; hookFirstWant_ = 0; lastPreEnd_ = -1;
         hookProbeSeq_ = probeSeq_.load(std::memory_order_acquire); probe_ = nullptr; probeN_ = 0; probeIdx_ = 0; capActive_ = false;
     }
@@ -229,7 +232,9 @@ public:
         const uint32_t ls = latencySeq_.load(std::memory_order_acquire);
         // A host stall the hook detected (resyncGen_ names the current generation) re-anchors like any other segment start; the
         // new generation makes the request stale, so it fires once.
-        const bool resync = resyncGen_.load(std::memory_order_acquire) == curGen_;
+        // Never while free-running (stopped, Effect tail): a new segment would flush the return ring and cut the tail. Play re-anchors
+        // through (playing && freeRun_) below, so a request that is pending at Stop is not lost.
+        const bool resync = ! freeRun && (resyncGen_.load(std::memory_order_acquire) == curGen_ || retResync_);
         if (! lastPlaying_ || (playing && freeRun_) || playPos != expectPos_ || segmentGen != lastSegArg_ || ls != lastLatSeq_ || resync)
         {
             if (resync && lastPlaying_) resyncs_.store(resyncs_.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
@@ -284,16 +289,21 @@ public:
         const int64_t fw = firstWant_.load(std::memory_order_relaxed);
         updateFade();
         bool bad = false;
+        int retLate = 0, retHits = 0;
         for (int k = 0; k < n; ++k)
         {
             const int64_t want = playPos + k - curR_;
             float a = 0.0f, b = 0.0f; bool hit = false;
             const RFrame* f;
-            while ((f = ret_->peek()) != nullptr && (f->gen < curGen_ || (f->gen == curGen_ && f->pos < want))) ret_->drop();
+            while ((f = ret_->peek()) != nullptr && (f->gen < curGen_ || (f->gen == curGen_ && f->pos < want)))
+            {
+                if (fwValid && f->gen == curGen_ && f->pos >= fw) ++retLate;   // a return of this segment behind want: the host's lead grew
+                ret_->drop();
+            }
             if (f != nullptr && f->gen == curGen_ && f->pos == want)
             {
                 if (want >= curP0_) { a = f->l * retSign; b = f->r * retSign; }   // polarity before the trim; multiplying by -1 is exact
-                hit = true; ret_->drop();
+                hit = true; ++retHits; ret_->drop();
             }
             else if (fwValid && want >= fw) ++underruns_;
             else if (want >= curP0_) ++gap_;
@@ -307,6 +317,17 @@ public:
             o0[k] = L;
             if (o1 != nullptr) o1[k] = Rr;
         }
+        // Return-side resync (mirror of onPost's late-send count): when the host's lead over the hardware grows without a playPos
+        // discontinuity (a PDC plugin re-enabled mid-play), the sends only wait in the send ring and still hit, so the hook sees
+        // nothing late; the returns, tagged by send slot, then come back behind the want that process() asks for and are dropped
+        // as stale for good. Such a block (returns of the current segment at or after its first want dropped, hit-free) counts;
+        // a block with any hit resets; a block where nothing arrived neither counts nor resets. The count is per block, and a
+        // block is hit-free here whatever the shift (a shift that is no multiple of the block drops stale returns before the first
+        // hit of the block, and afterwards every return is stale). kResyncCycles in a row make the next block start a segment.
+        if (freeRun) { retLateRun_ = 0; retResync_ = false; }   // a free-running block neither counts nor resyncs (the tail must ring out)
+        else if (retLate == 0) { if (retHits != 0) retLateRun_ = 0; }
+        else if (retHits != 0) retLateRun_ = 0;
+        else if (++retLateRun_ >= kResyncCycles) { retLateRun_ = 0; retResync_ = true; }
         gapOut_.store(gap_ + (fwValid ? heardPre_.load(std::memory_order_relaxed) : 0), std::memory_order_relaxed);
         underrunsOut_.store(underruns_, std::memory_order_relaxed);
         cycleSeen_.store(true, std::memory_order_relaxed);
@@ -459,7 +480,7 @@ private:
         ++curGen_; curP0_ = pos; curR_ = R_.load(std::memory_order_relaxed);
         segments_.store(segments_.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
         lastSegArg_ = segmentGen; lastLatSeq_ = latSeq;
-        gap_ = 0; underruns_ = 0;
+        gap_ = 0; underruns_ = 0; retLateRun_ = 0; retResync_ = false;
         const int64_t fs = preBase_.load(std::memory_order_acquire);
         segSeq_.fetch_add(1, std::memory_order_acq_rel);                // odd: writing
         segGen_.store(curGen_, std::memory_order_relaxed);
@@ -612,6 +633,8 @@ private:
     std::atomic<int64_t> preBase_ { 0 };
 
     // hook thread
+    int32_t retLateRun_ = 0;   // process() only: consecutive hit-free blocks that dropped returns of the current segment as stale
+    bool retResync_ = false;   // process() only: the next block starts a new segment (return-side resync)
     int32_t hookGen_ = 0, hookPhys_ = 0, lateRun_ = 0;   // lateRun_: consecutive cycles with late frames of the current generation
     int64_t hookS0_ = 0, hookFs_ = 0, hookFirstWant_ = 0, lastPreEnd_ = -1;
     uint32_t hookProbeSeq_ = 0;
